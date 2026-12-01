@@ -252,13 +252,8 @@ PORTER_PID=""
 CLUSTERING_PID=""
 PIPELINE_STATUS=0
 
-shutdown() {
-    local trap_status=$?
-    local status=$PIPELINE_STATUS
-    [[ $status -eq 0 && $trap_status -ne 0 ]] && status=$trap_status
-    echo "=== [FINISHED PIPELINE] status=$status ==="
-
-    [[ -n "${COMPLETION_WEBHOOK_URL:-}" ]] || return
+shutdown_default() {
+    [[ -n "${COMPLETION_WEBHOOK_URL:-}" ]] || return 0
 
     local -a curl_args=(-fsS -X POST)
     if [[ -n "${COMPLETION_WEBHOOK_API_KEY:-}" ]]; then
@@ -267,6 +262,49 @@ shutdown() {
         curl_args+=(-H "${api_key_id}: ${api_key_value}")
     fi
     curl "${curl_args[@]}" "$COMPLETION_WEBHOOK_URL" || true
+}
+
+shutdown_thundercompute() {
+    if [[ -z "${THUNDERCOMPUTE_INSTANCE_ID:-}" || -z "${THUNDERCOMPUTE_API_KEY:-}" ]]; then
+        echo "Warning: ThunderCompute deletion skipped: THUNDERCOMPUTE_INSTANCE_ID and THUNDERCOMPUTE_API_KEY are required" >&2
+        return 0
+    fi
+
+    echo "Deleting ThunderCompute instance: $THUNDERCOMPUTE_INSTANCE_ID"
+    curl -fsS --connect-timeout 10 --max-time 30 \
+        -X POST \
+        -H "Authorization: Bearer ${THUNDERCOMPUTE_API_KEY}" \
+        -H "Content-Type: application/json" \
+        -d '{}' \
+        "https://api.thundercompute.com:8443/v1/instances/${THUNDERCOMPUTE_INSTANCE_ID}/delete" \
+        || echo "Warning: ThunderCompute deletion failed" >&2
+}
+
+shutdown_runpod() {
+    if [[ -z "${RUNPOD_POD_ID:-}" || -z "${RUNPOD_API_KEY:-}" ]]; then
+        echo "Warning: Runpod deletion skipped: RUNPOD_POD_ID and RUNPOD_API_KEY are required" >&2
+        return 0
+    fi
+
+    echo "Deleting Runpod pod: $RUNPOD_POD_ID"
+    curl -fsS --connect-timeout 10 --max-time 30 \
+        -X DELETE \
+        -H "Authorization: Bearer ${RUNPOD_API_KEY}" \
+        "https://api.runpod.io/v2/pods/${RUNPOD_POD_ID}" \
+        || echo "Warning: Runpod deletion failed" >&2
+}
+
+shutdown() {
+    local trap_status=$?
+    local status=$PIPELINE_STATUS
+    [[ $status -eq 0 && $trap_status -ne 0 ]] && status=$trap_status
+    echo "=== [FINISHED PIPELINE] status=$status ==="
+
+    case "${SHUTDOWN_PROVIDER:-default}" in
+        runpod)         shutdown_runpod ;;
+        thundercompute) shutdown_thundercompute ;;
+        *)              shutdown_default ;;
+    esac
 }
 trap shutdown EXIT
 

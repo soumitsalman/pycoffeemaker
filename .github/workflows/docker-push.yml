@@ -90,6 +90,8 @@ jobs:
           context: .
           file: DockerfileGPU
           push: true
+          build-args: |
+            HF_TOKEN=${{ secrets.HF_TOKEN }}
           tags: |
             ${{ env.IMAGE_NAME }}:gpu-${{ needs.set-meta.outputs.date }}
             ${{ env.IMAGE_NAME }}:gpu

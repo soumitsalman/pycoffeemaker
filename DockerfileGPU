@@ -44,16 +44,20 @@ ENV HF_HOME=/worker/.models \
     S5CMD_BIN=/usr/local/bin/s5cmd \
     COLLECTOR_SOURCES=/worker/factory/feeds.yaml
 
+# Nemotron is gated. docker build --build-arg HF_TOKEN=... (not kept in the image).
+ARG HF_TOKEN
 RUN python3 - <<'PY'
+import os
 from huggingface_hub import snapshot_download
 
-# Indexer weights only. DIGESTOR and CONSOLIDATOR vLLM models stay lazy.
-# Paths match run_pipeline.sh EMBEDDER_PATH and EXTRACTOR_PATH.
+# Paths match run_pipeline.sh. Digestor and consolidator share one vLLM repo.
+token = os.environ.get("HF_TOKEN") or None
 for repo in (
     "codefuse-ai/F2LLM-v2-80M",
     "fastino/gliner2.5-multi-v1",
+    "nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16",
 ):
-    snapshot_download(repo_id=repo)
+    snapshot_download(repo_id=repo, token=token)
 PY
 
 COPY . .
