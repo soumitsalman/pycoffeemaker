@@ -224,6 +224,7 @@ class AsyncStateCache(AsyncStateCacheBase):
 
         ids = get_field_vals(items, self.id_keys[object_type])
         items[:] = list({id:item for item, id in zip(items, ids)}.values())
+        ids = get_field_vals(items, self.id_keys[object_type])
 
         expr = _EXISTS_SQL.format(table=object_type)
         async with self.pool.connection() as conn:
