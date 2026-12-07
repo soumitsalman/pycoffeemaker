@@ -556,7 +556,7 @@ class AsyncWebScraper:
     async def scrape_bean(self, bean: dict):
         """Scrape a single bean for page data."""
         result = await self._scrape_content(bean.get(URL))
-        return self._prep_page_result(bean, result)
+        return self._prep_page_result(bean, result) or bean
 
     async def scrape_site(self, url: str):
         """Scrape a site for publisher data."""
@@ -576,13 +576,13 @@ class AsyncWebScraper:
         """Scrape a single publisher for publisher data."""
         base_url = extract_base_url(publisher.get(BASE_URL))
         result = await self._scrape_site(base_url)
-        return cleanup_item(result) if result else None
+        return cleanup_item(result) if result else publisher
 
     async def scrape_publishers(self, publishers: list[dict]):
         """Augment existing publishers with scraped data."""
         base_urls = [publisher.get(BASE_URL) for publisher in publishers]
         scraped = await asyncio.gather(*[self._scrape_site(base_url) for base_url in base_urls])
-        return [cleanup_item(scraped[i]) if scraped[i] else None for i in range(len(publishers))]
+        return [cleanup_item(scraped[i]) if scraped[i] else publishers[i] for i in range(len(publishers))]
 
 # GENERIC URL COLLECTOR CONFIG
 _BASE_EXCLUDED_TAGS = ["script", "style", "nav", "footer", "navbar", "comment", "contact",

@@ -11,6 +11,10 @@ from datacollectors.normalize import (
     KindPolicy,
     NON_NEWS_KINDS,
     RSS_GROUP_POLICIES,
+    cleanup_item,
+    extract_base_url,
+    extract_source,
+    guess_content_type,
     feed_identity,
     is_image_heavy,
     normalize_feed_key,
@@ -46,6 +50,7 @@ from utils.fields import (
     TITLE,
     URL,
 )
+from .cacheops import decache_beans_async
 from utils import now_str, get_logger, log_runtime_async
 from processingcache import AsyncStateCacheBase
 from .states import *
@@ -220,7 +225,8 @@ class Collector:
         self.reddit_collector = RedditCollector(batch_size)
         self.hn_collector = HackerNewsCollector(batch_size)
         self.sec_filing_collector = SECFilingCollector(batch_size)
-        self.webscraper = AsyncWebScraper(batch_size*_SCRAPER_CHUNK_SIZE)
+        # self.webscraper = AsyncWebScraper(batch_size*_SCRAPER_CHUNK_SIZE)
+        self.webscraper = AsyncWebScraper(batch_size*batch_size)
 
     def _split_item(self, item: dict):
         if not item:
@@ -258,8 +264,8 @@ class Collector:
         bean = item
         if language := (item.get(ARTICLE_LANGUAGE) or item.get(LANGUAGE)):
             bean[LANGUAGE] = language
-        if is_bean_scrapable(bean):
-            bean.pop(CONTENT, None)
+        # if is_bean_scrapable(bean):
+        #     bean.pop(CONTENT, None)
         [bean.pop(key, None) for key in list(bean) if key not in _RESERVED_KIND_KEYS and ((key in BEAN_EXCLUDED_FIELDS) or (not bean[key]))]
 
         return (
@@ -343,19 +349,8 @@ class Collector:
     async def _scrape_beans(self, beans: list[dict]):
         if not beans: return
 
-        context_by_url = {
-            bean.get(URL): (bean.get(KIND_CONTEXT_KEY), bean.get(KIND_DECISION_KEY))
-            for bean in beans
-            if bean.get(KIND_CONTEXT_KEY) is not None
-        }
         beans[:] = await self.cache.deduplicate(BEANS, COLLECTED, beans)
         if not beans: return
-        for bean in beans:
-            if KIND_CONTEXT_KEY not in bean and bean.get(URL) in context_by_url:
-                context, decision = context_by_url[bean.get(URL)]
-                bean[KIND_CONTEXT_KEY] = context
-                if decision is not None:
-                    bean[KIND_DECISION_KEY] = decision
 
         beans[:] = filtered_list(await self.webscraper.scrape_beans(beans), is_bean_storable)
         if not beans: return
@@ -378,8 +373,8 @@ class Collector:
     async def _queue_scrape(self, kind: str, items: list[dict]):
         _scrape = lambda items: self._scrape_beans(items) if kind == BEANS else self._scrape_publishers(items)
         while items:
-            await _scrape(items[:_SCRAPER_CHUNK_SIZE])
-            del items[:_SCRAPER_CHUNK_SIZE]
+            await _scrape(items[:self.batch_size])
+            del items[:self.batch_size]
 
     def _get_collector_funcs(self, sources):
         # shuffling the sources to introduce randomness in failures
@@ -429,19 +424,44 @@ class Collector:
         
         log.info(event="collectors completed")
 
-    async def _run_scrapers(self):
-        async def work():
-            while items := await self.scraper_queue.get():
-                kind, items = items
-                if kind == BEANS: await self._scrape_beans(items)
-                elif kind == PUBLISHERS: await self._scrape_publishers(items)
-                del items
-                
-        async with asyncio.TaskGroup() as tg:
-            for _ in range(self.batch_size):
-                tg.create_task(work())
+    async def _run_raw_processing(self):
+        fields = {
+            "URL": URL, "Created": CREATED, "Title": TITLE,
+            "Summary": SUMMARY, "Content": CONTENT, "Author": AUTHOR,
+            "Image": IMAGE_URL, "Tags": TAGS, "Language": LANGUAGE,
+            "SiteName": SITE_NAME, "Favicon": FAVICON,
+        }
+        def prepare_raw_item(raw: dict) -> dict:
+            item = {field: raw.get(key) for key, field in fields.items()}
+            item[BASE_URL] = extract_base_url(item[URL])
+            item[DOMAIN_NAME] = extract_source(item[URL])
+            item[KIND] = guess_content_type(item)
+            item = cleanup_item(item)
+            return item
 
-        log.info(event="scrapers completed")
+        async for chunk in decache_beans_async(self.cache, "raw", COLLECTED, self.batch_size, log=log):
+            beans, _, publishers = self._split_items([prepare_raw_item(raw) for raw in chunk])            
+            await asyncio.gather(                
+                self._cache_beans(filtered_list(beans, is_bean_storable)),
+                self._queue_scrape(BEANS, filtered_list(beans, is_bean_scrapable)),
+                self._queue_scrape(PUBLISHERS, publishers)
+            )
+
+        log.info(event="raw processing completed")
+
+    # async def _run_scrapers(self):
+    #     async def work():
+    #         while items := await self.scraper_queue.get():
+    #             kind, items = items
+    #             if kind == BEANS: await self._scrape_beans(items)
+    #             elif kind == PUBLISHERS: await self._scrape_publishers(items)
+    #             del items
+                
+    #     async with asyncio.TaskGroup() as tg:
+    #         for _ in range(self.batch_size):
+    #             tg.create_task(work())
+
+    #     log.info(event="scrapers completed")
     
     def _init_run(self):
         self.beans_collected = 0
@@ -472,6 +492,7 @@ class Collector:
         ):
             await asyncio.gather(
                 self._run_collectors(sources), 
+                self._run_raw_processing(),
                 # self._run_scrapers()
             )
 

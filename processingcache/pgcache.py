@@ -121,15 +121,13 @@ class StateCache(StateCacheBase):
         if not items:
             return items
 
-        ids = get_field_vals(items, self.id_keys[object_type])
+        id_key = self.id_keys[object_type]
+        items[:] = list({get_field_val(item, id_key): item for item in items}.values())
         expr = _EXISTS_SQL.format(table=object_type)
         with self.pool.connection() as conn:
-            existing_ids = _read(conn, expr, {"state": state, "ids": ids})
-        deduped = {
-            item_id:item for item, item_id in zip(items, ids) 
-            if item_id not in existing_ids
-        }
-        return list(deduped.values())
+            existing_ids = _read(conn, expr, {"state": state, "ids": get_field_vals(items, id_key)})
+        items[:] = [item for item in items if get_field_val(item, id_key) not in existing_ids]
+        return items
 
     def optimize(self):
         with self.pool.connection() as conn:
@@ -222,14 +220,13 @@ class AsyncStateCache(AsyncStateCacheBase):
         if not items:
             return items
 
-        ids = get_field_vals(items, self.id_keys[object_type])
-        items[:] = list({id:item for item, id in zip(items, ids)}.values())
-        ids = get_field_vals(items, self.id_keys[object_type])
+        id_key = self.id_keys[object_type]
+        items[:] = list({get_field_val(item, id_key): item for item in items}.values())
 
         expr = _EXISTS_SQL.format(table=object_type)
         async with self.pool.connection() as conn:
-            existing_ids = await _read_async(conn, expr, {"state": state, "ids": ids})
-        items[:] = [item for item, id in zip(items, ids) if id not in existing_ids]
+            existing_ids = await _read_async(conn, expr, {"state": state, "ids": get_field_vals(items, id_key)})
+        items[:] = [item for item in items if get_field_val(item, id_key) not in existing_ids]
         return items
 
     async def optimize(self):
