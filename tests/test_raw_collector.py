@@ -96,7 +96,7 @@ def test_mapping_cleanup_publisher_enrichment_and_identity(make_collector):
     assert bean["domain_name"] == "example"
     assert bean["language"] == "en"
     assert bean["tags"] == ["science"]
-    assert bean["image_url"] == "https://example.com/image.png"
+    assert bean["image_url"] == "https://example.com/Image.png"
     assert bean["content_length"] >= WORDS_THRESHOLD_FOR_STORING
     assert "<p>" not in bean["content"]
     assert not any(key.startswith("_") or key == "id" for key in bean)

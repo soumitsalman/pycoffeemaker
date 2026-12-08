@@ -24,7 +24,7 @@ Field-name constants come from `utils/fields.py`. A collected item may contain B
 | `collected` | Current UTC collection time. |
 | `tags` | Each `entry.tags[].term`, lowercased; empty values are removed. |
 | `article_language` | `entry.language`; otherwise `feed.language`. |
-| `image_url` | First image link in `entry.links`; otherwise first `media_content.url`; first `media_thumbnail.url`; then `entry.image.href`. Relative URLs are resolved against the feed site URL. |
+| `image_url` | First image link in `entry.links`; otherwise first `media_content.url`; first `media_thumbnail.url`; then `entry.image.href`. Relative URLs are resolved against the feed site URL. Image data URIs retain payload case; raw SVG is converted to a Base64 image data URI. Invalid embedded data or unsupported URL schemes become `None`. |
 | `rss_feed` | The configured feed URL. |
 | `site_language` | `feed.language`. |
 | `kind` | Assigned by `guess_content_type()` using normalized title/URL evidence for recurring formats first, followed by collection provenance, authoritative document evidence, RSS category defaults, explicit format evidence, and the configured source policy. |

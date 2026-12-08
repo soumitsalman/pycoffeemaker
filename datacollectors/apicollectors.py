@@ -244,7 +244,7 @@ def _build_rss_item(
 
     image_url = _extract_main_image(entry)
     if image_url:
-        item[IMAGE_URL] = full_url(site_url, image_url)
+        item[IMAGE_URL] = normalize_image(image_url, site_url)
 
     comments_url = entry.get('wfw_commentrss')
     comments_count = parse_int(entry.get('slash_comments') or entry.get('comments') or 0)

@@ -96,7 +96,7 @@ class Bean(BaseModel):
     summary: Optional[str] = Field(default=None, description="A summary of the article.")
     content: Optional[str] = Field(default=None, description="The full content of the article if available.")
     restricted_content: Optional[bool] = Field(default=None, description="Indicates if the content is restricted.")
-    image_url: Optional[str] = Field(default=None, description="The URL of the article's featured image.")
+    image_url: Optional[str] = Field(default=None, description="The URL or image data URI of the article's featured image.")
     author: Optional[str] = Field(default=None, description="The author of the article (if available).")
     created: Optional[datetime] = Field(default=None, description="The publish date of the article.")
     collected: Optional[datetime] = Field(default=None, description="The date when the article was collected into the system.")

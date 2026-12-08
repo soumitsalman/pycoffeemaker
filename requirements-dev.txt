@@ -8,6 +8,7 @@ pyyaml
 tenacity
 requests
 feedparser
+datauri>=1.1.0
 fasttext-langdetect
 tldextract
 praw

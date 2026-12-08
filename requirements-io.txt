@@ -3,6 +3,7 @@
 pyyaml
 tenacity
 feedparser
+datauri>=1.1.0
 tldextract
 asyncpraw
 readability-lxml

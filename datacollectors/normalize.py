@@ -1,8 +1,10 @@
 import re
 import unicodedata
+from base64 import b64decode, b64encode
 
 import lxml.html
 import tldextract
+from datauri import parse as parse_data_uri
 from aiohttp import ClientResponse
 from dataclasses import dataclass, replace
 from dateutil.parser import parse as date_parser
@@ -970,6 +972,40 @@ def full_url(base_url: str, target_url: str) -> str:
     return urljoin(base_url, target_url)
 
 
+def normalize_image(value: str | None, base_url: str | None = None) -> str | None:
+    """Preserve image URLs/data URIs and encode raw SVG without altering case."""
+    if not isinstance(value, str) or not (value := value.strip()):
+        return None
+    try:
+        if value.startswith("<"):
+            media_type, data = "image/svg+xml", value.encode("utf-8")
+        elif value[:5].lower() == "data:":
+            header, comma, payload = value.partition(",")
+            if re.search(r"%(?![0-9a-fA-F]{2})", payload):
+                return None
+            if header.lower().endswith(";base64"):
+                payload = unquote(payload)
+                b64decode(payload + "=" * (-len(payload) % 4), validate=True)
+            image = parse_data_uri(header.lower() + comma + payload)
+            media_type, data = (image.media_type or "").split(";", 1)[0], image.data
+            if not media_type.startswith("image/") or not data:
+                return None
+        else:
+            parts = urlsplit(value)
+            if parts.scheme and (parts.scheme not in ("http", "https") or not parts.hostname):
+                return None
+            resolved = urljoin(base_url, value) if base_url else value
+            parts = urlsplit(resolved)
+            return resolved if parts.scheme in ("http", "https") and parts.hostname else None
+        if media_type == "image/svg+xml":
+            root = lxml.etree.fromstring(data, lxml.etree.XMLParser(resolve_entities=False, no_network=True))
+            if lxml.etree.QName(root).localname != "svg":
+                return None
+        return f"data:image/svg+xml;base64,{b64encode(data).decode('ascii')}" if value.startswith("<") else value
+    except (ValueError, lxml.etree.XMLSyntaxError):
+        return None
+
+
 def remove_query_params(url: str) -> str:
     try:
         return urlunparse(urlparse(url)._replace(query="", fragment=""))
@@ -1223,7 +1259,10 @@ def cleanup_item(item: dict) -> dict:
         if language := cleanup_language(None, content):
             item[LANGUAGE] = language
 
-    for url_field in (URL, BASE_URL, FAVICON, RSS_FEED, IMAGE_URL, DOMAIN_NAME, CHATTER_URL):
+    if IMAGE_URL in item:
+        item[IMAGE_URL] = normalize_image(item[IMAGE_URL], item.get(URL))
+
+    for url_field in (URL, BASE_URL, FAVICON, RSS_FEED, DOMAIN_NAME, CHATTER_URL):
         if value := item.get(url_field):
             item[url_field] = cleanup_url(value)
 

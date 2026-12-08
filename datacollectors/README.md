@@ -19,7 +19,7 @@ Import from `datacollectors` or `datacollectors.utils`.
 | `TITLE`, `SUMMARY`, `CONTENT` | … | Text fields |
 | `AUTHOR`, `AUTHOR_EMAIL` | … | Byline |
 | `CREATED`, `COLLECTED` | … | UTC datetimes |
-| `IMAGEURL` | `image_url` | Lead image |
+| `IMAGEURL` | `image_url` | Lead image URL or image data URI; raw SVG is converted to a data URI |
 | `BASE_URL`, `SITE_NAME`, `DESCRIPTION`, `FAVICON`, `RSS_FEED` | … | Publisher/site metadata |
 | `CHATTER_URL`, `LIKES`, `COMMENTS`, `FORUM` | … | Engagement (often on same dict as bean) |
 | `TAGS` | `tags` | List of strings |

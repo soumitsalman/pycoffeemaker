@@ -79,7 +79,7 @@ def _get_metadata(url: str, tree: lxml.html.HtmlElement):
     if URL in metadata: metadata[URL] = full_url(url, metadata[URL])
     if FAVICON in metadata: metadata[FAVICON] = full_url(url, metadata[FAVICON])
     if RSS_FEED in metadata: metadata[RSS_FEED] = full_url(url, metadata[RSS_FEED])
-    if IMAGE_URL in metadata: metadata[IMAGE_URL] = full_url(url, metadata[IMAGE_URL])
+    if IMAGE_URL in metadata: metadata[IMAGE_URL] = normalize_image(metadata[IMAGE_URL], url)
     if CREATED in metadata: metadata[CREATED] = parse_date(metadata[CREATED])
     
     return {k:v for k,v in metadata.items() if v}
@@ -820,7 +820,7 @@ class WebCrawler:
             bean[AUTHOR_EMAIL] = None
             bean[RESTRICTED_CONTENT] = True
             image_url = result.get("top_image")
-            if image_url: bean[IMAGE_URL] = full_url(bean.get(URL), image_url)
+            if image_url: bean[IMAGE_URL] = normalize_image(image_url, bean.get(URL))
         return beans
 
     def _package_result(result) -> dict:   

@@ -1,10 +1,14 @@
 # Non-URL image support workplan
 
-Status: proposed; implementation has not started.
+Status: required image normalization implemented; optional Cupboard extension remains unimplemented.
+
+Implementation uses the dependency-free `datauri` package (https://github.com/eclecticiq/python-data-uri) for data-URI parsing, existing `lxml` for SVG parsing, and standard-library URL/Base64 helpers. One normalizer covers item cleanup and the three image URL-resolution call sites. Raster data receives encoding validation, not full image decoding. Focused regression coverage is in `tests/test_image_normalization.py`; legacy `tests/test_raw_collector.py` calls the removed `_run_raw_collector()` method and already fails before these changes.
+
+Validation: `.venv/bin/python -m pytest tests/test_image_normalization.py tests/test_normalize.py -q --disable-warnings --maxfail=3` passed all 181 tests. `graphify update .` completed; its existing SQL extraction remains limited by the missing optional `tree_sitter_sql` dependency.
 
 Support raw SVG and embedded PNG/JPEG/WebP while retaining the existing `image_url` string field. Convert raw SVG to an image data URI; preserve existing image data URIs and ordinary image URLs. A data URI carries the image itself and requires no hosted URL. Binary files/bytes must first be encoded with their image MIME type; bare Base64 without a MIME type is outside this plan.
 
-## Current blockers
+## Original blockers
 
 - `datacollectors/normalize.py`: `cleanup_item()` treats `IMAGE_URL` as a generic URL. `cleanup_url()` lowercases the entire value, corrupting Base64 and potentially SVG content, URL paths, and signed query strings.
 - `datacollectors/apicollectors.py` and `datacollectors/scrapers.py`: image-specific `full_url()` calls use `urljoin()`, which interprets raw SVG as a relative URL.
