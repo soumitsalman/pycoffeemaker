@@ -18,7 +18,7 @@ def decache_beans(cache: StateCacheBase, states: list[str], exclude_states: list
     for chunk in batched(beans, batch_size):
         yield chunk
 
-async def decache_beans_async(cache, states, exclude_states, batch_size, *, log):
+async def decache_beans_async(cache, states, exclude_states, batch_size, *, log=None):
     beans = await cache.get(BEANS, states=states, exclude_states=exclude_states)
     if log: log.info(event=f"starting {log.name}", target_state=exclude_states, num_items=len(beans))
     for chunk in batched(beans, batch_size):

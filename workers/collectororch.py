@@ -439,7 +439,7 @@ class Collector:
             item = cleanup_item(item)
             return item
 
-        async for chunk in decache_beans_async(self.cache, "raw", COLLECTED, self.batch_size, log=log):
+        async for chunk in decache_beans_async(self.cache, "raw", COLLECTED, self.batch_size):
             beans, _, publishers = self._split_items([prepare_raw_item(raw) for raw in chunk])            
             await asyncio.gather(                
                 self._cache_beans(filtered_list(beans, is_bean_storable)),
