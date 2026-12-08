@@ -1262,7 +1262,13 @@ def cleanup_item(item: dict) -> dict:
     if IMAGE_URL in item:
         item[IMAGE_URL] = normalize_image(item[IMAGE_URL], item.get(URL))
 
-    for url_field in (URL, BASE_URL, FAVICON, RSS_FEED, DOMAIN_NAME, CHATTER_URL):
+    if FAVICON in item:
+        favicon_base = item.get(URL) or item.get(BASE_URL)
+        if favicon_base and "://" not in favicon_base:
+            favicon_base = "https://" + favicon_base
+        item[FAVICON] = normalize_image(item[FAVICON], favicon_base)
+
+    for url_field in (URL, BASE_URL, RSS_FEED, DOMAIN_NAME, CHATTER_URL):
         if value := item.get(url_field):
             item[url_field] = cleanup_url(value)
 

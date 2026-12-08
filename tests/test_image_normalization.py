@@ -10,7 +10,7 @@ import tldextract
 
 from datacollectors.apicollectors import _build_rss_item
 from datacollectors.normalize import cleanup_item, normalize_image
-from datacollectors.scrapers import WebCrawler, _parse_metadata
+from datacollectors.scrapers import AsyncWebScraper, WebCrawler, _parse_metadata
 from processingcache.base import decode_data, encode_data
 from pybeansack.models import Bean
 from utils.dates import now
@@ -44,16 +44,19 @@ def offline(monkeypatch):
 def test_images_survive_collection_metadata_and_storage(image, expected):
     assert normalize_image(image, PAGE) == expected
     assert normalize_image(expected, PAGE) == expected
-    item = cleanup_item({"url": PAGE, "image_url": image, "language": "en"})
+    item = cleanup_item({"url": PAGE, "image_url": image, "favicon": image, "language": "en"})
     assert item["image_url"] == expected
+    assert item["favicon"] == expected
     assert Bean(**decode_data(encode_data(item))).image_url == expected
 
     feed = feedparser.FeedParserDict(language="en")
     entry = feedparser.FeedParserDict(link=PAGE, title="Article", image={"href": image})
     item = _build_rss_item(feed, PAGE, PAGE, entry, "news", classify=False)
     assert item["image_url"] == expected
-    html = f'<meta property="og:image" content="{escape(image, quote=True)}">'
-    assert _parse_metadata(PAGE, html)["image_url"] == expected
+    html = (f'<meta property="og:image" content="{escape(image, quote=True)}">'
+            f'<link rel="icon" href="{escape(image, quote=True)}">')
+    metadata = _parse_metadata(PAGE, html)
+    assert metadata["image_url"] == metadata["favicon"] == expected
 
 
 @pytest.mark.parametrize("image", [
@@ -67,6 +70,25 @@ def test_images_survive_collection_metadata_and_storage(image, expected):
 ])
 def test_invalid_images_are_ignored(image):
     assert normalize_image(image, PAGE) is None
+    assert cleanup_item({"url": PAGE, "favicon": image, "language": "en"})["favicon"] is None
+
+
+@pytest.mark.parametrize("base_url", ["example.com", "https://example.com"])
+@pytest.mark.parametrize(("favicon", "expected"), [
+    (SVG, SVG_URI), (PNG_URI, PNG_URI), (SIGNED_URL, SIGNED_URL),
+    ("/Icons/Hero.ICO", "https://example.com/Icons/Hero.ICO"),
+    ("Icons/Hero.ICO", "https://example.com/Icons/Hero.ICO"),
+])
+def test_publisher_favicon_normalization(base_url, favicon, expected):
+    publisher = cleanup_item({"base_url": base_url, "favicon": favicon, "language": "en"})
+    assert publisher["favicon"] == expected
+    scraper = object.__new__(AsyncWebScraper)
+    scraper._scrape_html = AsyncMock(return_value="<html/>")
+    scraper._parse_in_process = AsyncMock(return_value={"favicon": favicon})
+    scraper._scrape_favicon = AsyncMock()
+    publisher = asyncio.run(scraper._scrape_site(base_url))
+    assert publisher["favicon"] == expected
+    scraper._scrape_favicon.assert_not_awaited()
 
 
 def test_svg_declaration_and_base_url_requirements():

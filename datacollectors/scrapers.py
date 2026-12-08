@@ -77,7 +77,7 @@ def _get_metadata(url: str, tree: lxml.html.HtmlElement):
                 break
     
     if URL in metadata: metadata[URL] = full_url(url, metadata[URL])
-    if FAVICON in metadata: metadata[FAVICON] = full_url(url, metadata[FAVICON])
+    if FAVICON in metadata: metadata[FAVICON] = normalize_image(metadata[FAVICON], url)
     if RSS_FEED in metadata: metadata[RSS_FEED] = full_url(url, metadata[RSS_FEED])
     if IMAGE_URL in metadata: metadata[IMAGE_URL] = normalize_image(metadata[IMAGE_URL], url)
     if CREATED in metadata: metadata[CREATED] = parse_date(metadata[CREATED])
@@ -459,7 +459,7 @@ class AsyncWebScraper:
             meta[DESCRIPTION] = meta.get(DESCRIPTION)
             meta[SITE_LANGUAGE] = meta.get(LANGUAGE)
             meta.pop(LANGUAGE, None)
-            if meta.get(FAVICON): meta[FAVICON] = full_url(base_url, meta[FAVICON])
+            if meta.get(FAVICON): meta[FAVICON] = normalize_image(meta[FAVICON], url)
             else: meta[FAVICON] = await self._scrape_favicon(base_url)            
             if meta.get(RSS_FEED): meta[RSS_FEED] = full_url(base_url, meta[RSS_FEED])
             meta[COLLECTED] = now()
