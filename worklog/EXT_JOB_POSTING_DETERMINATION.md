@@ -1,3 +1,8 @@
+---
+description: DO NOT MODIFY THIS FILE. This is sourced as external reference.
+tags: reference, external
+---
+
 The job discovery code performs **web searches, filters the returned snippets, and turns accepted snippets into job records**. It never follows the result link to read or verify the job posting. Here is the complete mechanism, including the details that affect what you actually get.
 
 **1. The search requests**

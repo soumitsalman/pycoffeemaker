@@ -2,6 +2,7 @@ CREATE TABLE IF NOT EXISTS beans (
     -- CORE FIELDS
     url VARCHAR NOT NULL,
     kind VARCHAR,
+    tags VARCHAR[],
     title VARCHAR,
     author VARCHAR,
     source VARCHAR,

@@ -3,25 +3,33 @@ import os
 import random
 import uuid
 import yaml
+from dataclasses import replace
+from pathlib import Path
+from datacollectors.content_kind.registry import load_kind_rules
+from datacollectors.content_kind.journal import KindEvidenceJournal, EVENTS_KEY, LAST_EVENT_KEY
 from datacollectors import RSSFeedCollector, GovInfoRSSCollector, RedditCollector, HackerNewsCollector, SECFilingCollector, AsyncWebScraper
-from datacollectors.normalize import (
+from datacollectors.content_kind.classifier import (
     CANONICAL_KINDS,
     KIND_CONTEXT_KEY,
     KIND_DECISION_KEY,
     KindPolicy,
+    KindContext,
+    apply_kind_decision,
     NON_NEWS_KINDS,
     RSS_GROUP_POLICIES,
-    cleanup_item,
-    extract_base_url,
-    extract_source,
     guess_content_type,
     feed_identity,
-    is_image_heavy,
     normalize_feed_key,
     normalize_policy_host,
     validate_news_path,
 )
-from utils.kinds import GAME, HOROSCOPE, POST
+from datacollectors.normalize import (
+    cleanup_item,
+    extract_base_url,
+    extract_source,
+    is_image_heavy,
+)
+from utils.kinds import GAME, HOROSCOPE, POST, SITE
 from utils.fields import (
     ARTICLE_LANGUAGE,
     AUTHOR,
@@ -122,9 +130,10 @@ def validate_source_item(item: dict) -> bool:
 _RSS_GROUP_POLICIES = RSS_GROUP_POLICIES
 _POLICY_FIELDS = frozenset({"mode", "kind_hint", "hosts", "news_paths"})
 _POLICY_MODES = frozenset({"unknown", "reporting", "mixed", "non_news"})
-_RESERVED_KIND_KEYS = frozenset({KIND_CONTEXT_KEY, KIND_DECISION_KEY})
+_RESERVED_KIND_KEYS = frozenset({KIND_CONTEXT_KEY, KIND_DECISION_KEY, EVENTS_KEY, LAST_EVENT_KEY})
 
 
+# CK-013/CK-017-BASE: validate source policy before classification.
 def _policy_from_entry(feed_url: str, group: str, entry: dict | None) -> KindPolicy:
     base = _RSS_GROUP_POLICIES[group]
     if not entry:
@@ -219,6 +228,9 @@ class Collector:
 
     def __init__(self, cache: AsyncStateCacheBase, batch_size: int = BATCH_SIZE):
         self.cache = cache
+        rule_path = os.getenv("CONTENT_KIND_RULES", str(Path(__file__).resolve().parents[1] / "factory/content_kind_sources.yaml"))
+        self.kind_rules = load_kind_rules(rule_path)
+        self.kind_journal = KindEvidenceJournal.from_env()
         self.batch_size = batch_size
         self.rss_collector = RSSFeedCollector(batch_size)
         self.govinfo_collector = GovInfoRSSCollector(batch_size)
@@ -288,10 +300,24 @@ class Collector:
 
         return beans, chatters, publishers
 
+    async def _record_kind_events(self, items):
+        journal = getattr(self, "kind_journal", None)
+        if journal is None:
+            return
+        events = [event for item in items if item for event in item.get(EVENTS_KEY, ())]
+        await journal.append_batch(events)
+        for item in items:
+            if item: item.pop(EVENTS_KEY, None)
+
+    # CK-003/CK-009/CK-014: classify before keep/drop and cache boundaries.
     async def _triage(self, items: list[dict]):
         """Store storable collection results and persist the rest for scraping."""
         if not items: return
 
+        for item in items:
+            context = item.get(KIND_CONTEXT_KEY) or KindContext()
+            apply_kind_decision(item, context=replace(context, source_rules=getattr(self, "kind_rules", ())))
+        await self._record_kind_events(items)
         beans, chatters, publishers = self._split_items(items)
         del items
 
@@ -352,7 +378,9 @@ class Collector:
         beans[:] = await self.cache.deduplicate(BEANS, COLLECTED, beans)
         if not beans: return
 
-        beans[:] = filtered_list(await self.webscraper.scrape_beans(beans), is_bean_storable)
+        scraped = await self.webscraper.scrape_beans(beans)
+        await self._record_kind_events(scraped)
+        beans[:] = filtered_list(scraped, is_bean_storable)
         if not beans: return
 
         log.info(event="scraped", source=beans[0][DOMAIN_NAME], beans=len(beans))
@@ -435,12 +463,15 @@ class Collector:
             item = {field: raw.get(key) for key, field in fields.items()}
             item[BASE_URL] = extract_base_url(item[URL])
             item[DOMAIN_NAME] = extract_source(item[URL])
-            item[KIND] = guess_content_type(item)
-            item = cleanup_item(item)
+            item = cleanup_item(item, preserve_kind_context=True)
+            apply_kind_decision(item, context=KindContext(origin="raw", original_url=item.get(URL),
+                source_rules=getattr(self, "kind_rules", ())), default_kind=SITE)
             return item
 
         async for chunk in decache_beans_async(self.cache, "raw", COLLECTED, self.batch_size):
-            beans, _, publishers = self._split_items([prepare_raw_item(raw) for raw in chunk])            
+            items = [prepare_raw_item(raw) for raw in chunk]
+            await self._record_kind_events(items)
+            beans, _, publishers = self._split_items(items)            
             await asyncio.gather(                
                 self._cache_beans(filtered_list(beans, is_bean_storable)),
                 self._queue_scrape(BEANS, filtered_list(beans, is_bean_scrapable)),
@@ -481,20 +512,32 @@ class Collector:
 
         self._init_run()
 
-        async with (
-            self.rss_collector,
-            self.govinfo_collector,
-            self.reddit_collector,
-            self.hn_collector,
-            self.sec_filing_collector,
-            self.webscraper,
-            self.cache
-        ):
-            await asyncio.gather(
-                self._run_collectors(sources), 
-                self._run_raw_processing(),
-                # self._run_scrapers()
-            )
+        self.kind_journal.start(getattr(self, "kind_rules", ()))
+        try:
+            async with (
+                self.rss_collector,
+                self.govinfo_collector,
+                self.reddit_collector,
+                self.hn_collector,
+                self.sec_filing_collector,
+                self.webscraper,
+                self.cache
+            ):
+                async with asyncio.TaskGroup() as jobs:
+                    maintenance = jobs.create_task(self.kind_journal.maintain())
+                    async def produce():
+                        try:
+                            async with asyncio.TaskGroup() as producers:
+                                producers.create_task(self._run_collectors(sources))
+                                producers.create_task(self._run_raw_processing())
+                        finally:
+                            maintenance.cancel()
+                    jobs.create_task(produce())
+
+        finally:
+            await self.kind_journal.aclose()
+            log.info(event="kind evidence closed", accepted=self.kind_journal.accepted,
+                     dropped=self.kind_journal.dropped, incomplete=self.kind_journal.incomplete)
 
         # await self._end_run()
         log.info(event="collection completed", beans=self.beans_collected, publishers=self.publishers_collected)

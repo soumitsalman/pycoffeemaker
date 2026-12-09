@@ -27,7 +27,7 @@ Field-name constants come from `utils/fields.py`. A collected item may contain B
 | `image_url` | First image link in `entry.links`; otherwise first `media_content.url`; first `media_thumbnail.url`; then `entry.image.href`. Relative URLs are resolved against the feed site URL. Image data URIs retain payload case; raw SVG is converted to a Base64 image data URI. Invalid embedded data or unsupported URL schemes become `None`. |
 | `rss_feed` | The configured feed URL. |
 | `site_language` | `feed.language`. |
-| `kind` | Assigned by `guess_content_type()` using normalized title/URL evidence for recurring formats first, followed by collection provenance, authoritative document evidence, RSS category defaults, explicit format evidence, and the configured source policy. |
+| `kind` | Assigned by `guess_content_type()` using the precedence and capped evidence scores in [CONTENT_KIND_CLASSIFICATION.md](CONTENT_KIND_CLASSIFICATION.md) (CK-003/017): verified document/native identity, specialized forms and page roles, retained recurring formats, then editorial scoring and explicit compatibility fallbacks. |
 
 The site URL used for relative-link resolution is the first HTTP URL among `feed.link`, the configured feed URL, and the first entry link.
 
@@ -94,7 +94,7 @@ Publishers with any of `site_name`, `favicon`, or `description` are cached direc
 
 - Field constants: `utils/fields.py`
 - RSS/API extraction: `datacollectors/apicollectors.py`
-- Cleanup and kind classification: `datacollectors/normalize.py`
+- Cleanup: `datacollectors/normalize.py`; kind classification: `datacollectors/content_kind/`
 - Scrape enrichment: `datacollectors/scrapers.py`
 - Source configuration: `factory/feeds.yaml`
 - Source parsing and persistence rules: `workers/collectororch.py`

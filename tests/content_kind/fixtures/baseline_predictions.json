@@ -1,0 +1,38 @@
+{
+  "generic_homepage": {
+    "kind": "blog"
+  },
+  "documentation_guide_tag": {
+    "kind": "blog"
+  },
+  "scholarly_schema": {
+    "kind": "blog"
+  },
+  "technical_schema": {
+    "kind": "blog"
+  },
+  "job_schema": {
+    "kind": "blog"
+  },
+  "reporting_host_homepage": {
+    "kind": "news"
+  },
+  "podcast_listing": {
+    "kind": "podcast"
+  },
+  "official_document_title_override": {
+    "kind": "horoscope"
+  },
+  "arxiv_html": {
+    "kind": "blog"
+  },
+  "arxiv_legacy_identifier": {
+    "kind": "blog"
+  },
+  "opinion_subtype": {
+    "kind": "news"
+  },
+  "generic_review_tag": {
+    "kind": "blog"
+  }
+}

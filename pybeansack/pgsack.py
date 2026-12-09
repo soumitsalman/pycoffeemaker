@@ -695,8 +695,8 @@ def _where(
         exprs.append("entities && %(entities)s::varchar[]")
         params['entities'] = entities
     if tags:
-        exprs.append("tags @@ plainto_tsquery('simple', %(tags)s)")
-        params['tags'] = " ".join(tags)
+        exprs.append("tags @> %(tags)s::varchar[]")
+        params['tags'] = tags
     if sources: 
         exprs.append("source = ANY(%(sources)s)")
         params['sources'] = sources

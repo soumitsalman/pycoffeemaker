@@ -47,15 +47,12 @@ from utils.kinds import (
     WHITEPAPER,
     TECHNICAL_DOCUMENTATION,
 )
+from .content_kind import KindContext, KindDecision, KindPolicy, guess_content_type
 from .normalize import (
     ContentGate,
-    KindContext,
-    KindDecision,
-    KindPolicy,
     is_excluded_content,
     excluded_url,
     cleanup_item,
-    guess_content_type,
 )
 
 __all__ = [

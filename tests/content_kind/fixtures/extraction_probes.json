@@ -1,0 +1,27 @@
+[
+  {
+    "case": "job_jsonld",
+    "actual": {
+      "schema_types": [],
+      "article_sections": []
+    }
+  },
+  {
+    "case": "nested_main_entity",
+    "actual": {
+      "schema_types": [],
+      "article_sections": []
+    }
+  },
+  {
+    "case": "api_reference_jsonld",
+    "actual": {
+      "schema_types": [],
+      "article_sections": []
+    }
+  },
+  {
+    "case": "path_case_comparison",
+    "actual": true
+  }
+]

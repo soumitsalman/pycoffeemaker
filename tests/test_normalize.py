@@ -1,7 +1,8 @@
+from datacollectors.content_kind import guess_content_type
 import pytest
 
 from datacollectors.apicollectors import _build_hackernews_item, _build_reddit_json_item
-from datacollectors.normalize import cleanup_item, cleanup_language, cleanup_title, guess_content_type, html_to_markdown, is_image_heavy
+from datacollectors.normalize import cleanup_item, cleanup_language, cleanup_title, html_to_markdown, is_image_heavy
 from datacollectors.scrapers import AsyncWebScraper, _extract_jsonld_content
 from utils.dates import now
 from utils.fields import ARTICLE_LANGUAGE, CONTENT, LANGUAGE, SUMMARY, TITLE
@@ -148,10 +149,10 @@ def test_jsonld_html_body_is_converted_to_markdown():
     ({"url": "https://sam.gov/opp/abc123/view"}, None, "procurement_notice"),
     ({"url": "https://www.usaspending.gov/award/CONT_AWD_123"}, None, "contract"),
     ({"url": "https://github.com/acme/notes"}, None, "site"),
-    ({"title": "What a 10-K tells shareholders"}, None, "blog"),
-    ({"title": "Acme Reports Second Quarter 2026 Earnings Results"}, None, "blog"),
-    ({"title": "Draft legislation for clean energy"}, None, "blog"),
-    ({"title": "Acme v. Example Corp. complaint filed"}, None, "blog"),
+    ({"title": "What a 10-K tells shareholders"}, None, "site"),
+    ({"title": "Acme Reports Second Quarter 2026 Earnings Results"}, None, "site"),
+    ({"title": "Draft legislation for clean energy"}, None, "site"),
+    ({"title": "Acme v. Example Corp. complaint filed"}, None, "site"),
 ])
 def test_guess_content_type_uses_authoritative_url_feed_and_text_signals(bean, feed_url, expected):
     # Title-only lawsuit/earnings/legislation mentions are reporting-about-it, not documents.
@@ -219,12 +220,12 @@ def test_hacker_news_job_type_is_job():
     }, "blog")
 
     assert outbound["kind"] == self_post["kind"] == "job"
-    from datacollectors.normalize import KindContext
+    from datacollectors.content_kind import KindContext
     assert guess_content_type(
         {"type": "job", "title": "Show HN: ignored"},
         context=KindContext(origin="hackernews", native_type="job"),
     ) == "job"
-    assert guess_content_type({"type": "job", "title": "Show HN: ignored"}) == "blog"
+    assert guess_content_type({"type": "job", "title": "Show HN: ignored"}) == "site"
 
 
 def test_hacker_news_show_hn_title_is_site():
@@ -238,7 +239,7 @@ def test_hacker_news_show_hn_title_is_site():
 
     assert item["kind"] == "site"
     assert guess_content_type({"title": "Show HN: Acme notes", "url": "https://github.com/acme/notes"}) == "site"
-    assert guess_content_type({"title": "Ask HN: Who is hiring?"}) == "blog"
+    assert guess_content_type({"title": "Ask HN: Who is hiring?"}) == "site"
 
 
 def test_hacker_news_and_reddit_without_outbound_urls_are_posts():
@@ -324,7 +325,7 @@ def test_prep_rejects_incompatible_redirect():
 def test_release_evidence_is_not_a_prose_substring():
     # Replaces the old news/press-release descriptor tests: a mention is not item_release.
     bean = {"url": "https://example.com/update", "title": "Company issued a press release"}
-    assert guess_content_type(bean, default_kind="news") == "blog"
+    assert guess_content_type(bean, default_kind="news") == "site"
     labeled = {"url": "https://example.com/update", "title": "Press release: Acme ships", "tags": ["press release"]}
     assert guess_content_type(labeled) == "press_release"
 

@@ -1,0 +1,22 @@
+# CK-013/CK-017-PODCAST/CK-017-IMAGE: scoped mappings reviewed against
+# examples/classified-items.json on 2026-12-09; native detail routes supply
+# identity even when page_role/schema/body extraction is unavailable.
+rules:
+  - id: relay_radar_episode_v1
+    hosts: [relay.fm]
+    kind: podcast
+    path_regex: '/radar/[0-9]+/?'
+    reviewed_on: 2026-12-09
+
+  - id: se_radio_episode_v1
+    hosts: [se-radio.net]
+    kind: podcast
+    # Both dated episode routes and the two observed undated se-radio routes.
+    path_regex: '/(?:[0-9]{4}/(?:0[1-9]|1[0-2])/)?(?:se-radio-|episode-)[0-9]+-[A-Za-z0-9_-]+/?'
+    reviewed_on: 2026-12-09
+
+  - id: bookofshapes_pattern_item_v1
+    hosts: [bookofshapes.com]
+    kind: image
+    path_regex: '/patterns/[A-Za-z0-9_-]+/?'
+    reviewed_on: 2026-12-09

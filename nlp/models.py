@@ -482,7 +482,7 @@ class ContractExtraction(_ExtractionBase):
 class ProcurementNoticeExtraction(_ExtractionBase):
     """One RFP, RFQ, or RFI. Extract only facts the source states. Omit a field when unsupported. Do not compare dates to today, invent a timezone, or copy placeholder contacts."""
     document_class: Optional[str] = Field(None, description="What this text is: live_notice, amendment, glossary, directory, or aggregator. Use the title solicitation when a page lists several bids. Omit if unclear.")
-    instrument: Optional[str] = Field(None, description="Labeled ask: RFP (priced proposal), RFQ (qualifications), RFI (information only), or the source's combined label such as RFQ/P. Omit if unlabeled.")
+    instrument: Optional[str] = Field(None, description="Labeled ask: RFP (priced proposal), RFQ (quotation or qualifications), RFI (information only), or the source's combined label such as RFQ/P. Omit if unlabeled.")
     notice_id: Optional[str] = Field(None, description="Solicitation, RFP, RFQ, or RFI number exactly as printed. Omit portal tracking ids that are not the buyer's number.")
     buyer: Optional[str] = Field(None, description="Agency or organization that issued this solicitation. Do not use the website that republished it.")
     status: Optional[str] = Field(None, description="Source words only: open, closed, extended, cancelled, or awarded. Do not decide status by comparing a date to today.")

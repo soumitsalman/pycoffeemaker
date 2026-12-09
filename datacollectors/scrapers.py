@@ -1,3 +1,4 @@
+# CK-004/CK-012/CK-018: bound page extraction supplies the shared kind classifier.
 import os
 import re
 import json
@@ -16,6 +17,9 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ra
 from utils.fields import *
 from .settings import *
 from .normalize import *
+from utils.kinds import *
+from .content_kind import KindContext, apply_kind_decision
+from .content_kind.models import KIND_CONTEXT_KEY
 from icecream import ic
 
 log = get_logger(__name__)
@@ -24,6 +28,8 @@ _ARTICLE_SCHEMA_TYPES = frozenset({
     "NewsArticle", "Article", "BlogPosting", "ScholarlyArticle", "TechArticle",
     "Report", "AnalysisNewsArticle", "BackgroundNewsArticle", "OpinionNewsArticle",
     "ReviewNewsArticle", "PodcastEpisode", "SocialMediaPosting",
+    "JobPosting", "APIReference", "MedicalScholarlyArticle", "LiveBlogPosting",
+    "VideoObject", "AudioObject", "ImageObject", "DiscussionForumPosting",
 })
 _JSONLD_SCRIPT_RE = re.compile(
     r"<script\b([^>]*)>(.*?)</script>",
@@ -158,7 +164,7 @@ def _url_corresponds(article_url: str | None, node_url: str | None) -> bool:
         return False
     left_path = (left.path or "").rstrip("/")
     right_path = (right.path or "").rstrip("/")
-    if left_path.casefold() != right_path.casefold():
+    if left_path != right_path:
         return False
     return (left.query or "") == (right.query or "")
 
@@ -173,45 +179,96 @@ def _article_sections(node: dict) -> tuple[str, ...]:
 
 
 def _walk_jsonld_nodes(data) -> list[dict]:
+    """Bounded graph traversal; callers bind identity rather than merging all types."""
+    result, pending = [], [(data, 0)]
+    while pending and len(result) < 1000:
+        value, depth = pending.pop()
+        if depth > 16:
+            continue
+        if isinstance(value, dict):
+            result.append(value)
+            pending.extend((child, depth + 1) for child in value.values() if isinstance(child, (dict, list)))
+        elif isinstance(value, list):
+            pending.extend((child, depth + 1) for child in value[:1000])
+    return result
+
+
+def _extract_jsonld_kind_evidence(html: str, article_url: str | None = None, *, include_entity=False) -> dict:
     nodes = []
-    if isinstance(data, dict):
-        if "@graph" in data and isinstance(data["@graph"], list):
-            for item in data["@graph"]:
-                nodes.extend(_walk_jsonld_nodes(item))
-        else:
-            nodes.append(data)
-    elif isinstance(data, list):
-        for item in data:
-            nodes.extend(_walk_jsonld_nodes(item))
-    return nodes
-
-
-def _extract_jsonld_kind_evidence(html: str, article_url: str | None = None) -> dict:
-    article_nodes = []
     for script in _jsonld_scripts(html):
         try:
-            data = json.loads(script)
-        except (json.JSONDecodeError, TypeError, ValueError):
+            nodes.extend(_walk_jsonld_nodes(json.loads(script)))
+        except (json.JSONDecodeError, TypeError, ValueError, RecursionError):
             continue
-        for node in _walk_jsonld_nodes(data):
-            if not isinstance(node, dict):
-                continue
-            types = _schema_type_names(node.get("@type"))
-            if not types or not any(name in _ARTICLE_SCHEMA_TYPES for name in types):
-                continue
-            article_nodes.append(node)
+    ids = {urljoin(article_url or "", n["@id"]): n for n in nodes if isinstance(n.get("@id"), str)}
+    def reference(value):
+        if isinstance(value, str): return ids.get(urljoin(article_url or "", value))
+        if isinstance(value, dict): return ids.get(urljoin(article_url or "", value.get("@id", "")), value)
+        return None
+    def node_url(node):
+        value = node.get("url") or node.get("mainEntityOfPage") or node.get("@id")
+        if isinstance(value, dict): value = value.get("url") or value.get("@id")
+        return urljoin(article_url or "", value).split("#", 1)[0] if isinstance(value, str) else None
+    def names(node): return set(_schema_type_names(node.get("@type")))
+    pages = [n for n in nodes if names(n) & {"WebPage", "CollectionPage", "ProfilePage", "SearchResultsPage"} and _url_corresponds(article_url, node_url(n))]
+    declared = [reference(n.get("mainEntity")) for n in pages if n.get("mainEntity")]
+    # An explicitly declared Product/etc. is primary; an embedded job/card is not.
+    if declared and not any(n and names(n) & _ARTICLE_SCHEMA_TYPES for n in declared):
+        return {"schema_types": (), "article_sections": ()}
+    explicit = [n for n in declared if n and names(n) & _ARTICLE_SCHEMA_TYPES]
+    candidates = [n for n in nodes if names(n) & _ARTICLE_SCHEMA_TYPES]
+    matched = [n for n in candidates if _url_corresponds(article_url, node_url(n))]
     selected = None
-    matched = [node for node in article_nodes if _url_corresponds(article_url, _node_article_url(node))]
-    if len(matched) == 1:
-        selected = matched[0]
-    elif not matched and len(article_nodes) == 1 and not _node_article_url(article_nodes[0]):
-        selected = article_nodes[0]
+    if len(explicit) == 1: selected = explicit[0]
+    elif len(matched) == 1: selected = matched[0]
+    elif not matched and len(candidates) == 1 and not node_url(candidates[0]): selected = candidates[0]
     if selected is None:
         return {"schema_types": (), "article_sections": ()}
-    return {
-        "schema_types": _schema_type_names(selected.get("@type")),
-        "article_sections": _article_sections(selected),
-    }
+    result = {"schema_types": _schema_type_names(selected.get("@type")), "article_sections": _article_sections(selected)}
+    if include_entity: result["main_entity"] = selected
+    return result
+
+
+def _extract_page_kind_evidence(url, html):
+    evidence = _extract_jsonld_kind_evidence(html, url, include_entity=True)
+    tree = lxml.html.fromstring(html)
+    citations = []
+    for tag in tree.xpath('//meta[@name]'):
+        name = (tag.get('name') or '').lower()
+        if name.startswith('citation_') and tag.get('content'):
+            citations.append((name, tag.get('content')))
+    entity = evidence.pop('main_entity', {})
+    headline = str(entity.get('headline') or entity.get('title') or entity.get('name') or '').strip()
+    visible_tree = lxml.html.fromstring(html)
+    for node in visible_tree.xpath('//script|//style|//nav|//footer|//aside|//*[@hidden]'):
+        node.drop_tree()
+    visible = ' '.join(visible_tree.text_content().split())
+    title_words = set(re.findall(r'\w+', headline.casefold()))
+    visible_words = set(re.findall(r'\w+', visible.casefold()))
+    corroborated = (bool(title_words) and len(title_words & visible_words) / len(title_words) >= .8) or (not title_words and len(visible) >= 200)
+    if not corroborated:
+        evidence.update(schema_types=(), article_sections=())
+    schema = set(evidence['schema_types'])
+    path = urlparse(url).path
+    role = 'detail' if schema else 'home' if path in {'', '/'} else 'unknown'
+    listing = tree.xpath('//*[@itemtype="https://schema.org/CollectionPage" or @itemtype="https://schema.org/ItemList"]')
+    if listing or re.search(r'"@type"\s*:\s*"(?:CollectionPage|SearchResultsPage)"', html): role = 'listing'
+    # CK-004/012/018: observable primary-item form, not incidental sidebars.
+    flags = []
+    main = visible_tree.xpath('//main|//article')
+    primary = main[0] if len(main) == 1 else visible_tree
+    if (schema & {'VideoObject'}) or primary.xpath('.//video[@src or source]'): flags.append('primary_video')
+    if (schema & {'AudioObject'}) or primary.xpath('.//audio[@src or source]'): flags.append('primary_audio')
+    images = primary.xpath('.//img[@src]')
+    if 'ImageObject' in schema or (len(images) == 1 and len(visible) < 400): flags.append('primary_image')
+    if primary.xpath('.//input[@type="file"]|.//textarea') and primary.xpath('.//button|.//input[@type="submit"]'):
+        flags.append('utility_controls')
+    if len(primary.xpath('.//time')) >= 2 and len(primary.xpath('.//a[@href]')) >= 2:
+        flags.append('dated_listing')
+    if 'DiscussionForumPosting' in schema or primary.xpath('.//*[@itemtype="https://schema.org/DiscussionForumPosting"]'):
+        flags.extend(('forum_platform', 'discussion'))
+    evidence.update(citations=tuple(citations), page_role=role, page_features=tuple(flags))
+    return evidence
 
 
 def _jsonld_text(value) -> str | None:
@@ -263,15 +320,17 @@ def _extract_jsonld_content(html: str) -> dict | None:
 def _parse_page(url: str, html: str) -> dict:
     """Process worker: parse html into metadata + readable content."""  
     is_content_valid = lambda body: body.get(CONTENT) and len(body.get(CONTENT).strip()) >= MIN_CONTENT_SIZE
-    body = _parse_html_body(url, html)
+    # CK-004/012: failed prose extraction must not discard page metadata/media.
+    body = _parse_html_body(url, html) or {}
     if not is_content_valid(body):
-        # fallback to JSON-LD
-        body = _parse_jsonld_body(url, html)
-        if not is_content_valid(body):
-            return None
-    
+        body = _parse_jsonld_body(url, html) or body
     metadata = _parse_metadata(url, html)
-    evidence = _extract_jsonld_kind_evidence(html, url)
+    # CK-004: preserve the full pre-cleanup document title, including publication suffix.
+    tree = lxml.html.fromstring(html)
+    titles = tree.xpath('//title/text()')
+    metadata['raw_document_title'] = ' '.join(titles).strip() or metadata.get('meta_title')
+    evidence = _extract_page_kind_evidence(url, html)
+    evidence["extraction_status"] = "complete" if is_content_valid(body) else "metadata_only"
     return body | metadata | evidence
 
 def _extract_pdf_text(path: str) -> str | None:
@@ -431,7 +490,8 @@ class AsyncWebScraper:
                     }
 
                 if _is_parseable_html(body):
-                    return await self._parse_in_process(_parse_page, final_url, body)
+                    result = await self._parse_in_process(_parse_page, final_url, body)
+                    return {**result, "retrieved_url": final_url}
             
         except Exception as e:
             log.debug(event=f"content scraping failed - {e.__class__.__name__} {e}",
@@ -517,7 +577,16 @@ class AsyncWebScraper:
 
         schema_types = tuple(result.get("schema_types") or ()) or context.schema_types
         article_sections = tuple(result.get("article_sections") or ()) or context.article_sections
-        context = replace(context, schema_types=schema_types, article_sections=article_sections)
+        context = replace(context, schema_types=schema_types, article_sections=article_sections,
+            raw_title=result.get("raw_document_title") or result.get("meta_title") or result.get(TITLE) or context.raw_title or bean.get(TITLE),
+            raw_site_name=result.get(SITE_NAME) or context.raw_site_name,
+            raw_site_description=result.get(DESCRIPTION) or context.raw_site_description,
+            page_features=tuple(result.get("page_features") or context.page_features),
+            original_url=context.original_url or retrieval_url, final_url=result.get("retrieved_url") or retrieval_url,
+            canonical_url=meta_url, page_role=result.get("page_role", context.page_role),
+            extraction_status=result.get("extraction_status", context.extraction_status),
+            citations=tuple(result.get("citations") or context.citations), og_type=result.get("kind") or context.og_type)
+        bean[KIND_CONTEXT_KEY] = context  # CK-004: carry scraped raw identity through cleanup.
         bean = cleanup_item(bean)
         apply_kind_decision(bean, context=context)
         return bean

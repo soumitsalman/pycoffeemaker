@@ -101,6 +101,9 @@ class Bean(BaseModel):
     created: Optional[datetime] = Field(default=None, description="The publish date of the article.")
     collected: Optional[datetime] = Field(default=None, description="The date when the article was collected into the system.")
     language: Optional[str] = Field(default=None, description="The language of the article.")
+    # TODO: Enable tags after Beansack gains a tags column. Until then procurement
+    # notices are stored as procurement_notice without an RFP/RFQ/RFI distinction.
+    # tags: Optional[list[str]] = Field(default=None, description="Source topics and verified content subtype tags, such as rfp, rfq and rfi.")
 
     # llm fields
     embedding: Optional[list[float]] = Field(default=None, description="The vector embedding for the article content.")
@@ -119,6 +122,8 @@ class Bean(BaseModel):
         json_encoders={datetime: rfc3339},
         dtype_specs = {            
             'kind': 'string',
+            # TODO: Enable with the Bean.tags field and destination schema.
+            # 'tags': 'object',
             'title': 'string',
             'summary': 'string',
             'content': 'string',

@@ -53,7 +53,7 @@ def _primary_key_fields(table: str) -> list[str]:
     return [pk] if isinstance(pk, str) else list(pk)
 
 
-_EXCLUDE_COLUMNS = ["tags", "chatter", "publisher", "trend_score", "updated", "distance"]
+_EXCLUDE_COLUMNS = [ "chatter", "publisher", "trend_score", "updated", "distance"]
 
 
 def _beans_to_df(beans: list[Bean], columns: list[str] | None):

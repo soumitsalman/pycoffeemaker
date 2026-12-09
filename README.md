@@ -381,3 +381,25 @@ Deprecated TensorDock/Azure helpers: `factory/deprecated/machine_ops.py`.
 
 - [`AGENTS.md`](AGENTS.md) — design overview for agents/tools
 - [`processingcache/STATEMACHINE.md`](processingcache/STATEMACHINE.md) — state machine schema and worker read/write flow
+
+### Content-kind classification and local evidence
+
+Unresolved content uses `kind=site`. Procurement requests use the existing
+`procurement_notice` kind, with verified `rfp`, `rfq` or `rfi` tags. RFQ covers
+both quotation and qualifications; its expanded meaning is retained in evidence.
+Reviewed source rules load from `CONTENT_KIND_RULES` (default:
+`factory/content_kind_sources.yaml`).
+
+Local decision evidence is optional (`KIND_AUDIT_MODE=local`,
+`KIND_AUDIT_DIR=.cache/collector`); the default is off. There is no S3
+upload step. Select a persistent directory and storage budget before enabling a
+capture pilot. Recovery, sampling, retention, replay/evaluation commands and
+limitations are documented in
+[Content-kind classification](datacollectors/CONTENT_KIND_CLASSIFICATION.md).
+
+Beansack tag persistence is temporarily disabled because the destination has no
+`tags` column. Procurement notices are stored there as `procurement_notice`,
+without an RFP/RFQ/RFI distinction. TODO: apply
+[`factory/migrate_content_kind_tags.sql`](factory/migrate_content_kind_tags.sql)
+and enable the commented `Bean.tags` field and dtype entry when expanding the
+schema. Cached classification evidence and Cupboard tags remain available.

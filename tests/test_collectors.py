@@ -42,7 +42,7 @@ def save_models(items: list[Bean | Chatter], file_name: str = None):
 
 def test_parse_sources_assigns_kind_from_rss_groups():
     from workers.collectororch import parse_sources
-    from datacollectors.normalize import KindPolicy
+    from datacollectors.content_kind import KindPolicy
 
     sources = parse_sources("""
 sources:
@@ -74,7 +74,7 @@ def test_feeds_yaml_maps_every_item_to_the_right_collector():
     from pathlib import Path
     import yaml
     from workers.collectororch import Collector, parse_sources
-    from datacollectors.normalize import KindPolicy
+    from datacollectors.content_kind import KindPolicy
 
     raw = yaml.safe_load(Path("factory/feeds.yaml").read_text())["sources"]
     parsed = parse_sources("factory/feeds.yaml")
@@ -116,7 +116,7 @@ def test_feeds_yaml_maps_every_item_to_the_right_collector():
 
 def test_collector_forwards_rss_default_kind():
     from workers.collectororch import Collector
-    from datacollectors.normalize import KindPolicy
+    from datacollectors.content_kind import KindPolicy
 
     collector = object.__new__(Collector)
     collector.rss_collector = SimpleNamespace(collect=AsyncMock(return_value=[]))
@@ -501,7 +501,7 @@ def test_async_web_scraper_site():
 
 def test_flat_rss_groups_schedule_defaults_without_changing_other_collectors():
     from workers.collectororch import Collector, parse_sources
-    from datacollectors.normalize import KindPolicy
+    from datacollectors.content_kind import KindPolicy
 
     config = '''
 sources:
@@ -563,14 +563,14 @@ def test_rss_collector_classifies_items_with_source_default(monkeypatch, default
     assert len(items) == 1
     # News defaults are ignored. A prose mention of a release is not item_release.
     # Valid non-news defaults apply only at fallback.
-    assert items[0]['kind'] == ('blog' if default_kind == 'news' else default_kind)
+    assert items[0]['kind'] == ('site' if default_kind == 'news' else default_kind)
 
 
 
 def test_rss_collector_reporting_policy_trusts_declared_publisher_host(monkeypatch):
     import feedparser
     from datacollectors import apicollectors
-    from datacollectors.normalize import KindPolicy
+    from datacollectors.content_kind import KindPolicy
 
     feed = feedparser.parse('''<rss version="2.0"><channel>
     <title>Publisher reporting</title><link>https://www.publisher.example/news</link>

@@ -19,6 +19,7 @@ from utils import generate_uuid
 from utils.dates import usable_created
 from utils.kinds import BLOG, NEWS, PODCAST, POST, RESEARCH_PAPER, TECHNICAL_DOCUMENTATION, WHITEPAPER
 from .states import *
+from datacollectors.content_kind.procurement import SUBTYPE_TAGS
 from nlp import merge_lists, normalize_tags
 from icecream import ic
 
@@ -170,6 +171,7 @@ class CupboardPorter:
             if (kind := bean.get(KIND)) not in _KEEP_DIGEST_EVENT_TYPE:
                 bean[DIGEST][EVENT_TYPE] = kind
             bean.pop("source", None) # temporary fix until the pipeline is dehydrated
+            # CK-011/CK-016: preserve primary document kind as event_type on Cupboard events.
             bean[KIND] = CUPBOARD_EVENT_KIND
             
             # create tags
@@ -187,7 +189,9 @@ class CupboardPorter:
                 normalize_tags(bean.get(TAGS) or []),
                 entity_tags,
             )
+            subtype_tags = [tag for tag in extra_tags if tag in SUBTYPE_TAGS]
             bean[TAGS] = _fit_tags(merge_lists(
+                subtype_tags,
                 bean[DIGEST].get("macro_context"),
                 bean[DIGEST].get("event_type"),
                 bean[DIGEST].get("impacted_domains"),

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from dataclasses import replace
 
-from datacollectors.normalize import (
+from datacollectors.content_kind.classifier import (
     KIND_CONTEXT_KEY,
     KIND_DECISION_KEY,
     KindContext,
@@ -34,9 +34,14 @@ def _decision(bean, **kwargs):
     KindContext(origin="rss", policy=KindPolicy(mode="non_news", kind_hint="podcast")),
     KindContext(schema_types=("BlogPosting",)),
 ])
-def test_recurring_formats_take_first_priority(title, kind, rule_id, context):
+def test_native_identity_precedes_recurring_formats(title, kind, rule_id, context):
     bean = {"title": title, "url": "https://example.com/item"}
-    assert _decision(bean, context=context) == KindDecision(kind, rule_id, ("title",))
+    if context.origin == "sec_edgar":
+        assert _decision(bean, context=context).kind == "sec_filing"
+    elif context.is_self_post:
+        assert _decision(bean, context=context).kind == "post"
+    else:
+        assert _decision(bean, context=context) == KindDecision(kind, rule_id, ("title",))
 
 
 @pytest.mark.parametrize("kind", ["post", "game", "horoscope"])
@@ -63,7 +68,7 @@ def _reporting(feed="https://news.example/feed", **kwargs):
 def test_recurring_kinds_are_public_and_canonical():
     import datacollectors
     import utils
-    from datacollectors.normalize import CANONICAL_KINDS, NON_NEWS_KINDS
+    from datacollectors.content_kind.classifier import CANONICAL_KINDS, NON_NEWS_KINDS
     from utils.kinds import GAME, HOROSCOPE
 
     for name, value in (("GAME", GAME), ("HOROSCOPE", HOROSCOPE)):
@@ -125,7 +130,9 @@ def test_builders_propagate_recurring_kind(builder, title, expected, rule_id, mo
             None, entry, feed, "https://www.sec.gov/feed", "https://www.sec.gov",
             "Filing body", "10-K", "123",
         )
-    expected = expected or {"rss": "news", "sec": "sec_filing"}.get(builder, "blog")
+    if builder == "sec":
+        expected, rule_id = "sec_filing", None
+    expected = expected or {"rss": "news"}.get(builder, "site")
     assert item["kind"] == expected
     assert item[KIND_DECISION_KEY].kind == expected
     if rule_id:
@@ -145,7 +152,7 @@ def _lifecycle_bean(title="Generic headline"):
 
 @pytest.mark.parametrize("words", [0, 400])
 def test_triage_excludes_recurring_beans_but_preserves_related_units(words):
-    from datacollectors.normalize import apply_kind_decision
+    from datacollectors.content_kind.classifier import apply_kind_decision
 
     collector = object.__new__(Collector)
     for method in ("_cache_beans", "_cache_chatters", "_cache_publishers", "_queue_scrape"):
@@ -224,17 +231,17 @@ def _press_policy(feed="https://ir.example/press.rss"):
 
 
 @pytest.mark.parametrize(("bean", "kwargs", "kind", "rule_id"), [
-    ({"title": "Product update"}, {"default_kind": "news"}, "blog", "fallback_unresolved"),
+    ({"title": "Product update"}, {"default_kind": "news"}, "site", "fallback_unresolved"),
     (
         {"url": "https://example.com/news/item", "site_name": "Daily News", "tags": ["news"]},
         {"default_kind": "news"},
-        "blog",
+        "site",
         "fallback_unresolved",
     ),
     (
         {"url": "https://example.com/item", "title": "Event"},
         {"context": KindContext(schema_types=("NewsArticle",))},
-        "blog",
+        "site",
         "fallback_unresolved",
     ),
     (
@@ -244,7 +251,7 @@ def _press_policy(feed="https://ir.example/press.rss"):
         "policy_reporting",
     ),
     (
-        {"url": "https://news.example/op-ed", "title": "Why the vote matters", "tags": ["opinion"]},
+        {"url": "https://news.example/op-ed", "title": "Why the vote matters", "content": "Editorial argument", "tags": ["opinion"]},
         {"context": _reporting(rss_tags=("opinion",))},
         "blog",
         "format_blog",
@@ -259,10 +266,10 @@ def _press_policy(feed="https://ir.example/press.rss"):
         {"url": "https://mixed.example/reporting-fake/item", "title": "Not a report"},
         {"context": _mixed()},
         "blog",
-        "fallback_unresolved",
+        "editorial_scoring",
     ),
     (
-        {"url": "https://mixed.example/other", "title": "A review", "tags": ["review"]},
+        {"url": "https://mixed.example/other", "title": "A review", "content": "Editorial review", "tags": ["opinion"]},
         {"context": replace(_mixed(), schema_types=("NewsArticle",), rss_tags=("review",))},
         "blog",
         "format_blog",
@@ -271,7 +278,7 @@ def _press_policy(feed="https://ir.example/press.rss"):
         {"url": "https://other.example/story", "title": "External syndicate"},
         {"context": _reporting()},
         "blog",
-        "fallback_unresolved",
+        "editorial_scoring",
     ),
     (
         {"url": "https://www.publisher.example/story", "title": "Syndicated reporting feed item"},
@@ -293,7 +300,7 @@ def _press_policy(feed="https://ir.example/press.rss"):
             policy=KindPolicy(mode="reporting"),
         )},
         "blog",
-        "fallback_unresolved",
+        "editorial_scoring",
     ),
     (
         {"url": "https://news.example/story", "title": "Acme issued a press release about layoffs"},
@@ -338,7 +345,7 @@ def _press_policy(feed="https://ir.example/press.rss"):
         "policy_reporting",
     ),
     (
-        {"url": "https://news.example/science", "title": "A review of several climate papers", "tags": ["analysis"]},
+        {"url": "https://news.example/science", "title": "A review of several climate papers", "content": "Editorial analysis", "tags": ["opinion"]},
         {"context": _reporting(rss_tags=("analysis",))},
         "blog",
         "format_blog",
@@ -346,19 +353,19 @@ def _press_policy(feed="https://ir.example/press.rss"):
     (
         {"url": "https://sec.gov.evil.example/Archives/edgar/data/1/filing.htm", "title": "Form 10-K"},
         {},
-        "blog",
+        "site",
         "fallback_unresolved",
     ),
     (
         {"url": "https://example.com/item?redirect=https://www.sec.gov/Archives/edgar/data/1"},
         {},
-        "blog",
+        "site",
         "fallback_unresolved",
     ),
     (
         {"title": "Show HN: Acme notes", "url": "https://example.com/app"},
         {},
-        "blog",
+        "site",
         "fallback_unresolved",
     ),
     (
@@ -380,8 +387,8 @@ def _press_policy(feed="https://ir.example/press.rss"):
         "policy_reporting",
     ),
     (
-        {"url": "https://example.com/ep", "title": "Weekly news", "tags": ["podcast", "news"]},
-        {"context": KindContext(rss_tags=("podcast", "news"))},
+        {"url": "https://example.com/ep", "title": "Weekly news", "content": "Episode transcript", "tags": ["podcast", "news"]},
+        {"context": KindContext(origin="rss", rss_tags=("podcast", "news"))},
         "podcast",
         "format_podcast",
     ),

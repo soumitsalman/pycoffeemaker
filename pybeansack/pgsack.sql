@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS beans (
     id UUID PRIMARY KEY,
     url VARCHAR NOT NULL,
     kind VARCHAR,
+    tags VARCHAR[],
     source_id UUID,
     base_url VARCHAR,    
     author VARCHAR,

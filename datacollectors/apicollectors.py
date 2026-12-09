@@ -1,3 +1,5 @@
+# CK-004/CK-017: collectors supply native/feed/item evidence to the shared classifier.
+from dataclasses import replace
 import asyncio
 import json
 import zipfile
@@ -20,6 +22,8 @@ from itertools import chain
 from utils.fields import *
 from .settings import *
 from .normalize import *
+from utils.kinds import *
+from .content_kind import KindContext, KindPolicy, apply_kind_decision
 
 log = get_logger(__name__)
 
@@ -187,6 +191,7 @@ def _extract_main_image(entry: feedparser.FeedParserDict) -> str:
         return entry.image.get('href')
 
 
+# CK-004/CK-017-BASE: original publication and source-policy provenance.
 def _rss_kind_context(feed, feed_url, policy=None, tags=None, *, origin="rss", native_type=None, is_self_post=False):
     feed_meta = getattr(feed, "feed", None) or {}
     return KindContext(
@@ -264,11 +269,17 @@ def _build_rss_item(
         **_extract_feed_metadata(feed, feed_url),
     })
 
-    item = cleanup_item(item)
+    item = cleanup_item(item, preserve_kind_context=True)
     if classify:
         apply_kind_decision(
             item,
-            context=_rss_kind_context(feed, feed_url, policy, item.get(TAGS), origin=origin),
+            context=replace(_rss_kind_context(feed, feed_url, policy, item.get(TAGS), origin=origin),
+                native_item_id=entry.get('id') or entry.get('guid'),
+                page_features=tuple(dict.fromkeys(
+                    'primary_audio' if str(link.get('type', '')).startswith('audio/') else 'primary_video'
+                    for link in (*entry.get('enclosures', ()), *entry.get('links', ()))
+                    if link.get('href') and link.get('rel', 'enclosure') == 'enclosure'
+                    and str(link.get('type', '')).startswith(('audio/', 'video/'))))),  # CK-004/018: feed-item identity.
             default_kind=default_kind,
         )
     return item
@@ -318,7 +329,7 @@ def _build_reddit_rss_item(entry, subreddit_name, default_kind: str, entry_link:
         URL: url, TITLE: entry.get('title'), CONTENT: selftext,
         AUTHOR: author, DOMAIN_NAME: source, BASE_URL: extract_base_url(url),
         CREATED: created, COLLECTED: current_time, PLATFORM: REDDIT,
-    })
+    }, preserve_kind_context=True)  # CK-004: raw Reddit RSS title before cleanup.
     apply_kind_decision(
         item,
         context=KindContext(origin="reddit", is_self_post=is_self_post),
@@ -388,7 +399,7 @@ def _build_reddit_item(post, subreddit_name, default_kind: str):
         COMMENTS: post.num_comments,
     }
 
-    item = cleanup_item(item)
+    item = cleanup_item(item, preserve_kind_context=True)
     apply_kind_decision(
         item,
         context=KindContext(origin="reddit", is_self_post=is_self_post),
@@ -434,7 +445,7 @@ def _build_hackernews_item(story: dict, default_kind: str):
         COMMENTS: len(story.get('kids', [])),
     }
 
-    item = cleanup_item(item)
+    item = cleanup_item(item, preserve_kind_context=True)
     apply_kind_decision(
         item,
         context=KindContext(
@@ -528,7 +539,7 @@ class RSSFeedCollector(APICollectorBase):
                 feed, feed_url, site_url, entry, default_kind, entry_link=entry_link, policy=policy
             )
             item[AUTHOR] = strip_html_tags(entry.get('description', ''))
-            items.append(cleanup_item(item))
+            items.append(cleanup_item(item, preserve_kind_context=True))
         return items
 
     @staticmethod
@@ -783,7 +794,7 @@ class SECFilingCollector(APICollectorBase):
             tags.append(accession_number)
         item[TAGS] = tags
 
-        item = cleanup_item(item)
+        item = cleanup_item(item, preserve_kind_context=True)
         apply_kind_decision(
             item,
             context=KindContext(origin="sec_edgar", feed_url=feed_url, rss_tags=tuple(tags)),

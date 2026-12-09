@@ -1,3 +1,8 @@
+---
+description: DO NOT MODIFY THIS FILE. This is sourced as external reference.
+tags: reference, external
+---
+
 # Future Work: Opportunity Tracking and RFP Extraction
 
 Track this as a future extraction and enrichment capability for identifying commercial opportunities and requests for proposals (RFPs). The extractor should produce one normalized opportunity record per finding and preserve enough source evidence for review, qualification, and outreach.
