@@ -3,21 +3,22 @@ FROM runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404
 USER root
 WORKDIR /worker
 
-# s5cmd: latest GitHub Linux-64bit release (needed for --clustering clscache)
-RUN python3 - <<'PY'
-import io, json, os, tarfile, urllib.request
+# s5cmd Linux-64bit (needed for --clustering clscache).
+# Direct release asset: api.github.com/releases/latest 403s once the
+# unauthenticated rate limit is spent (shared builder IPs).
+ARG S5CMD_VERSION=2.3.0
+RUN python3 - <<PY
+import io, os, tarfile, urllib.request
 
-api = "https://api.github.com/repos/peak/s5cmd/releases/latest"
-with urllib.request.urlopen(api) as r:
-    rel = json.load(r)
-url = next(
-    a["browser_download_url"]
-    for a in rel["assets"]
-    if a["name"].endswith("_Linux-64bit.tar.gz")
+version = "${S5CMD_VERSION}"
+url = (
+    "https://github.com/peak/s5cmd/releases/download/"
+    f"v{version}/s5cmd_{version}_Linux-64bit.tar.gz"
 )
 dest = "/usr/local/bin"
 os.makedirs(dest, exist_ok=True)
-with urllib.request.urlopen(url) as r:
+req = urllib.request.Request(url, headers={"User-Agent": "pycoffeemaker-docker"})
+with urllib.request.urlopen(req) as r:
     tar = tarfile.open(fileobj=io.BytesIO(r.read()), mode="r:gz")
     member = next(m for m in tar.getmembers() if os.path.basename(m.name) == "s5cmd")
     member.name = "s5cmd"
