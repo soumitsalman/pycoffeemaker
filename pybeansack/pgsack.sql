@@ -328,3 +328,7 @@ CREATE INDEX IF NOT EXISTS idx_related_beans_collected ON related_beans(collecte
 CREATE INDEX IF NOT EXISTS idx_chatters_chatter_url ON chatters(chatter_url);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_trend_agg_url ON trend_aggregates(id);
+
+-- query improvements for latest and trending beans
+CREATE INDEX CONCURRENTLY idx_beans_created_id ON public.beans (created DESC, id DESC);
+CREATE INDEX CONCURRENTLY idx_trend_aggregates_score_id ON public.trend_aggregates (trend_score DESC, id DESC);

@@ -28,9 +28,9 @@ with urllib.request.urlopen(url) as r:
 os.chmod(os.path.join(dest, "s5cmd"), 0o755)
 PY
 
-COPY requirements-gpu.txt /tmp/requirements-gpu.txt
-RUN python3 -m pip install --no-cache-dir --upgrade-strategy only-if-needed -r /tmp/requirements-gpu.txt \
-    && rm -f /tmp/requirements-gpu.txt
+COPY requirements.txt /tmp/requirements.txt
+RUN python3 -m pip install --no-cache-dir --upgrade-strategy only-if-needed -r /tmp/requirements.txt \
+    && rm -f /tmp/requirements.txt
 
 ENV HF_HOME=/worker/.models \
     HF_HUB_CACHE=/worker/.models \
@@ -45,19 +45,19 @@ ENV HF_HOME=/worker/.models \
     COLLECTOR_SOURCES=/worker/factory/feeds.yaml
 
 # Nemotron is gated. docker build --build-arg HF_TOKEN=... (not kept in the image).
-ARG HF_TOKEN
+# ARG HF_TOKEN
 RUN python3 - <<'PY'
 import os
 from huggingface_hub import snapshot_download
 
 # Paths match run_pipeline.sh. Digestor and consolidator share one vLLM repo.
-token = os.environ.get("HF_TOKEN") or None
+# token = os.environ.get("HF_TOKEN") or None
 for repo in (
     "codefuse-ai/F2LLM-v2-80M",
     "fastino/gliner2.5-multi-v1",
     "nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16",
 ):
-    snapshot_download(repo_id=repo, token=token)
+    snapshot_download(repo_id=repo)
 PY
 
 COPY . .
