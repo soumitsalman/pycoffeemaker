@@ -208,7 +208,7 @@ def test_reddit_collector_json():
                 ic(sub, len(items) if items else 0)
                 if items:
                     assert all(item.get("url") for item in items), f"Missing URL in items from r/{sub}"
-                    assert all(item.get("platform") == "Reddit" for item in items), f"Non-Reddit platform tag in r/{sub}"
+                    assert all(item.get("platform") == "reddit" for item in items), f"Non-Reddit platform tag in r/{sub}"
 
     asyncio.run(run())
 

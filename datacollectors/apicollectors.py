@@ -4,6 +4,7 @@ import asyncio
 import json
 import zipfile
 import re
+import ssl
 import time
 import tempfile
 from utils.logs import get_logger
@@ -466,7 +467,11 @@ class APICollectorBase:
 
     async def __aenter__(self):
         self.session = aiohttp.ClientSession(
-            connector=aiohttp.TCPConnector(limit=self.batch_size, limit_per_host=self.batch_size or 1),
+            connector=aiohttp.TCPConnector(
+                limit=self.batch_size,
+                limit_per_host=self.batch_size or 1,
+                ssl=ssl.create_default_context(),
+            ),
             timeout=aiohttp.ClientTimeout(total=TIMEOUT),
         )
         return self
