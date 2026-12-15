@@ -23,4 +23,4 @@ primary_region = 'iad'
   memory = '4096mb'
 
 [processes]
-  app = "--collector 64"
+  app = "--collector 48"
