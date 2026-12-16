@@ -416,10 +416,6 @@ def cleanup_url(url: str) -> str | None:
 
 cleanup_author = lambda author: cleanup_text(author) if author and author.lower() not in EXCLUDED_AUTHORS else None
 
-_LANGUAGE_QUOTE_RE = re.compile(r"[\"'`“”‘’]")
-_LANGUAGE_KEBAB_RE = re.compile(r"[^a-z0-9]+")
-
-
 _TITLE_SITE_SEPARATOR_RE = re.compile(r"\s*(?:\||:|/|»|[–—]|(?<=\s)-(?=\s))\s*")
 _TITLE_SITE_DOMAIN_SUFFIX_RE = re.compile(
     r"\.(?:com|org|net|io|ai|co|tv|fm|news|us|uk|ca|au|in)(?:\.[a-z]{2})?$",
@@ -497,17 +493,15 @@ def cleanup_title(title: str | None, site_name: str | None = None) -> str | None
     return cleanup_text(text)
 
 
-def cleanup_language(value: str | None, content: str | None = None) -> str | None:
-    if not value:
-        if not content or not content.strip():
-            return None
-        from ftlangdetect import detect
+def cleanup_language(title: str | None = None, summary: str | None = None, content: str | None = None) -> str | None:
+    head = (title or "").strip()
+    body = ((summary or "").strip() or (content or "").strip())[:1024]
+    text = f"{head}\n{body}" if head and body else (head or body)
+    if not text:
+        return None
+    from ftlangdetect import detect
 
-        value = detect(text=content, low_memory=True)["lang"]
-    text = _LANGUAGE_QUOTE_RE.sub("", str(value).strip().lower())
-    text = text.split(",", 1)[0].strip()
-    text = _LANGUAGE_KEBAB_RE.sub("-", text).strip("-")
-    return text or None
+    return detect(text=text, low_memory=True)["lang"]
 
 def cleanup_item(item: dict, *, preserve_kind_context: bool = False) -> dict:
     if not item: return item
@@ -533,9 +527,7 @@ def cleanup_item(item: dict, *, preserve_kind_context: bool = False) -> dict:
     ):
         if not (value := item.get(text_field)):
             continue
-        if text_field in (LANGUAGE, ARTICLE_LANGUAGE):
-            item[text_field] = cleanup_language(value)
-        elif text_field in _MARKDOWN_BODY_FIELDS and _needs_html_conversion(value):
+        if text_field in _MARKDOWN_BODY_FIELDS and _needs_html_conversion(value):
             item[text_field] = html_to_markdown(value)
         elif text_field == TITLE and _HTML_TAG_RE.search(value):
             item[text_field] = strip_html_tags(value)
@@ -545,10 +537,9 @@ def cleanup_item(item: dict, *, preserve_kind_context: bool = False) -> dict:
     if TITLE in item:
         item[TITLE] = cleanup_title(item.get(TITLE), item.get(SITE_NAME))
 
-    if not any(item.get(key) for key in (LANGUAGE, ARTICLE_LANGUAGE, SITE_LANGUAGE)):
-        content = item.get(CONTENT) or item.get(SUMMARY) or item.get(TITLE)
-        if language := cleanup_language(None, content):
-            item[LANGUAGE] = language
+    if language := cleanup_language(item.get(TITLE), item.get(SUMMARY), item.get(CONTENT)):
+        item[LANGUAGE] = language
+        item[ARTICLE_LANGUAGE] = language
 
     if IMAGE_URL in item:
         item[IMAGE_URL] = normalize_image(item[IMAGE_URL], item.get(URL))

@@ -107,20 +107,38 @@ def test_cleanup_item_uses_site_name_to_clean_title():
     assert item[TITLE] == "Blah blah"
 
 
-@pytest.mark.parametrize("raw,expected", [
-    ('"en-US"', "en-us"),
-    ("'en_GB'", "en-gb"),
-    ("en, US", "en"),
-    ("  EN  ", "en"),
-    ("zh-Hans", "zh-hans"),
-    ("pt BR", "pt-br"),
-    ('"English, British"', "english"),
-])
-def test_cleanup_item_normalizes_language_fields(raw, expected):
-    assert cleanup_language(raw) == expected
-    item = cleanup_item({LANGUAGE: raw, ARTICLE_LANGUAGE: raw, "url": "https://example.com/a"})
-    assert item[LANGUAGE] == expected
-    assert item[ARTICLE_LANGUAGE] == expected
+def test_cleanup_language_detects_from_title_and_summary(monkeypatch):
+    seen = {}
+
+    def detect(*, text, low_memory):
+        seen["text"] = text
+        seen["low_memory"] = low_memory
+        return {"lang": "es", "score": 0.9}
+
+    monkeypatch.setattr("ftlangdetect.detect", detect)
+    summary = "s" * 1100
+    assert cleanup_language("Title", summary, "content body") == "es"
+    assert seen == {"text": "Title\n" + ("s" * 1024), "low_memory": True}
+    assert cleanup_language(None, "  ", "content body") == "es"
+    assert seen["text"] == "content body"
+    assert cleanup_language("  ", None, None) is None
+
+
+def test_cleanup_item_detects_language_from_cleaned_text(monkeypatch):
+    monkeypatch.setattr("ftlangdetect.detect", lambda **kwargs: {"lang": "fr", "score": 0.8})
+    item = cleanup_item({
+        TITLE: "CNN | Bonjour",
+        SUMMARY: "Le résumé",
+        LANGUAGE: "en-US",
+        ARTICLE_LANGUAGE: "en-US",
+        "site_name": "CNN",
+        "site_language": "en",
+        "url": "https://example.com/a",
+    })
+    assert item[TITLE] == "Bonjour"
+    assert item[LANGUAGE] == "fr"
+    assert item[ARTICLE_LANGUAGE] == "fr"
+    assert item["site_language"] == "en"
 
 
 def test_jsonld_html_body_is_converted_to_markdown():
