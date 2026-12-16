@@ -57,7 +57,7 @@ sources:
     assert sources["rss"] == [
         ("https://example.com/news/rss", KindPolicy(mode="unknown")),
         ("https://example.com/blog/feed.xml", KindPolicy(mode="non_news", kind_hint="blog")),
-        ("https://example.com/press/rss", KindPolicy(mode="non_news", kind_hint="press_release")),
+        ("https://example.com/press/rss", KindPolicy(mode="non_news", kind_hint="announcement")),
     ]
 
 
@@ -80,7 +80,7 @@ def test_feeds_yaml_maps_every_item_to_the_right_collector():
     parsed = parse_sources("factory/feeds.yaml")
     unknown = KindPolicy(mode="unknown")
     blog = KindPolicy(mode="non_news", kind_hint="blog")
-    press = KindPolicy(mode="non_news", kind_hint="press_release")
+    press = KindPolicy(mode="non_news", kind_hint="announcement")
     reporting = KindPolicy(mode="reporting")
     podcast = KindPolicy(mode="non_news", kind_hint="podcast")
     job = KindPolicy(mode="non_news", kind_hint="job")
@@ -523,7 +523,7 @@ sources:
     assert set(collector._get_collector_funcs(config)) == {
         ('rss', 'https://example.com/feed', KindPolicy(mode='unknown')),
         ('rss', 'https://example.com/blog/feed', KindPolicy(mode='non_news', kind_hint='blog')),
-        ('rss', 'https://example.com/press/feed', KindPolicy(mode='non_news', kind_hint='press_release')),
+        ('rss', 'https://example.com/press/feed', KindPolicy(mode='non_news', kind_hint='announcement')),
         ('reddit', 'example'),
         ('govinfo', 'https://www.govinfo.gov/rss/bills.xml'),
     }
@@ -537,13 +537,15 @@ def test_feed_config_uses_flat_url_lists():
     for key in ('rss', 'rss_blogs', 'rss_press_releases', 'rss_news', 'rss_podcast', 'rss_job'):
         assert isinstance(groups[key], list)
         assert all(isinstance(url, str) for url in groups[key])
-    assert 'https://martinfowler.com/feed.atom' in groups['rss_blogs']
-    assert 'https://newsroom.ibm.com/announcements?pagetemplate=rss' in groups['rss_press_releases']
+    inventory={url for key,urls in groups.items() if key.startswith('rss') for url in urls}
+    assert 'https://martinfowler.com/feed.atom' in inventory
+    assert 'https://newsroom.ibm.com/announcements?pagetemplate=rss' in inventory
 
 
-@pytest.mark.parametrize('default_kind', ['news', 'blog', 'press_release'])
+@pytest.mark.parametrize('default_kind', ['news', 'blog', 'announcement'])
 @pytest.mark.parametrize('evidence', [None, 'Press release', 'News release', 'Media release'])
 def test_rss_collector_classifies_items_with_source_default(monkeypatch, default_kind, evidence):
+    monkeypatch.setattr('ftlangdetect.detect', lambda **kw: {'lang':'en'})
     import feedparser
     from datacollectors import apicollectors
 
@@ -563,11 +565,12 @@ def test_rss_collector_classifies_items_with_source_default(monkeypatch, default
     assert len(items) == 1
     # News defaults are ignored. A prose mention of a release is not item_release.
     # Valid non-news defaults apply only at fallback.
-    assert items[0]['kind'] == ('site' if default_kind == 'news' else default_kind)
+    assert items[0]['kind'] is None  # CK-020: defaults and prose labels are hints, not assignments.
 
 
 
 def test_rss_collector_reporting_policy_trusts_declared_publisher_host(monkeypatch):
+    monkeypatch.setattr('ftlangdetect.detect', lambda **kw: {'lang':'en'})
     import feedparser
     from datacollectors import apicollectors
     from datacollectors.content_kind import KindPolicy
@@ -588,4 +591,4 @@ def test_rss_collector_reporting_policy_trusts_declared_publisher_host(monkeypat
 
     items = asyncio.run(collect())
     assert len(items) == 1
-    assert items[0]["kind"] == "news"
+    assert items[0]["kind"] is None  # Reporting policy alone is insufficient.

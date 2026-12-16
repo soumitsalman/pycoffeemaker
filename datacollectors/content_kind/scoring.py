@@ -7,7 +7,7 @@ import re
 from datetime import date
 from urllib.parse import urlsplit, parse_qs, unquote
 
-VERSION = 'content-kind-v3'
+VERSION = 'content-kind-v6'
 # CK-018-EDITORIAL: ownership priors, not domain-wide kind mappings.
 ISSUER_IDENTITIES = {
     'www.x-cmd.com': ('x-cmd',), 'x-cmd.com': ('x-cmd',),
@@ -25,6 +25,8 @@ def matches(pattern, text):
 
 
 def parsed(value):
+    if not isinstance(value,str):
+        return None
     # CK-007, CK-017-POST-BOUNDARY: exact HTTP host; credentials aren't identity.
     try:
         p = urlsplit(value or '')
@@ -124,7 +126,7 @@ def features(bean, ctx):
     host = p.hostname.lower() if p else ''
     path = unquote(p.path) if p else ''
     schema = {str(t).rstrip('/').rsplit('/', 1)[-1].casefold() for t in ctx.schema_types}
-    publisher = ' '.join(str(value) for value in filter(None, [ctx.raw_site_name, ctx.raw_site_description,
+    publisher = ' '.join(str(value) for value in filter(None, [ctx.raw_site_name, ctx.raw_description,
         bean.get('site_name'), bean.get('description'), ctx.feed_title, ctx.feed_description]))
     tags = bean.get('tags') or ()
     if isinstance(tags, str): tags = (tags,)
@@ -304,7 +306,7 @@ def earnings_report_evidence(bean, ctx, f, *, eligible_policy=False):
     """CK-018-FORM: observed earnings_report identity, form and corroboration."""
     title, text, body, path = f['title'], f['text'], f['body'], f['path']
     schema, flags = f['schema'], set(ctx.page_features)
-    issuer = f['issuer'] or (eligible_policy and ctx.policy.mode == 'non_news' and ctx.policy.kind_hint in {'press_release', 'earnings_report'})
+    issuer = f['issuer'] or (eligible_policy and ctx.policy.mode == 'non_news' and ctx.policy.kind_hint in {'announcement', 'financial_report'})
     return (
         issuer,
         matches(r'\b(?:quarter|Q[1-4]|fiscal year)\b', title) and
@@ -313,122 +315,168 @@ def earnings_report_evidence(bean, ctx, f, *, eligible_policy=False):
     )
 
 
-def specialized(bean, ctx, f, *, eligible_policy=False, config=DEFAULT_CONFIG):
-    """CK-018-FORM: primary form + independent families, >=6; never topic alone."""
-    title, text, body, path = f['title'], f['text'], f['body'], f['path']
-    schema, flags = f['schema'], set(ctx.page_features)
-    scores = {}
-
-    def candidate(kind, identity, form, corroboration, fields=('title', 'content', 'page_features')):
-        score = Scores(config.specialized_caps)
-        score.add(kind+'_identity', 'identity', 4, fields, identity)
-        score.add(kind+'_form', 'form', 4, fields, form)
-        score.add(kind+'_corroboration', 'corroboration', 2, fields, corroboration)
-        trace = score.trace()
-        role_eligible = ctx.page_role not in {'listing','profile','utility'} and (
-            ctx.page_role != 'home' or kind in {'game','image','video','audio'})
-        trace['gate_passed'] = bool(role_eligible and identity and form and trace['score'] >= config.specialized_threshold)
-        trace['excluded_reason'] = None if role_eligible else 'non_detail_page'
-        scores[kind] = trace
-
-    candidate('podcast', *podcast_evidence(bean, ctx, f))
-    candidate('video', *video_evidence(bean, ctx, f))
-    candidate('audio', *audio_evidence(bean, ctx, f))
-    candidate('image', *image_evidence(bean, ctx, f))
-    candidate('technical_documentation', *technical_documentation_evidence(bean, ctx, f))
-    candidate('research_paper', *research_paper_evidence(bean, ctx, f))
-    candidate('whitepaper', *whitepaper_evidence(bean, ctx, f))
-    candidate('job', *job_evidence(bean, ctx, f))
-    candidate('game', *game_evidence(bean, ctx, f))
-    candidate('post', *post_evidence(bean, ctx, f))
-    candidate('earnings_report', *earnings_report_evidence(bean, ctx, f, eligible_policy=eligible_policy))
-    winners = [k for k,v in scores.items() if v['gate_passed']]
-    # CK-018-FORM: podcast episode beats its recording format; native thread beats attachments.
-    if 'post' in winners:
-        winners = ['post']
-    elif 'podcast' in winners:
-        winners = [k for k in winners if k not in {'audio', 'video'}]
-    details = {'scoring_version': VERSION, 'specialized_scores': scores, 'clause': 'CK-018-FORM'}
-    if len(winners) > 1:
-        return {'kind': 'site', 'rule_id': 'conflicting_evidence', 'fields': ('title', 'content', 'page_features'), 'details': details}
-    if winners:
-        return {'kind': winners[0], 'rule_id': 'specialized_'+winners[0], 'fields': ('title', 'content', 'page_features'), 'details': details}
-    return {'kind': None, 'rule_id': 'specialized_unresolved', 'fields': (), 'details': details}
+def candidate_trace(row):
+    """CK-020-SCORE: one cap implementation for all observations and identities."""
+    scores=Scores({'source':2,'route':4,'form':4,'publication':8})
+    scores.signals=row['signals']
+    trace=scores.trace()
+    return {'signals':trace['signals'],'families':trace['families'],'score':trace['score']}
 
 
-def editorial(bean, ctx, f, *, eligible_policy=False, eligible_reporting=False, config=DEFAULT_CONFIG):
-    """CK-005/006/018-EDITORIAL: independent capped family and subtype scores."""
-    family = Scores(config.family_caps)
-    subs = {kind: Scores(config.subtype_caps) for kind in ('blog', 'news', 'press_release')}
-    title, body, text = f['title'], f['body'], f['text']
-    path, host = f['path'], f['host']
-    url_fields = ('final_url',) if parsed(ctx.final_url) else ('url',)
-    schema = f['schema']
-    blog_identity = (matches(r'\b(?:blog|newsletter|personal journal)\b', f['publisher']) or matches(r"(?:^|[|—–])[^|]*?(?:'s Blog|Personal Blog|Newsletter)\s*$", title)) or 'blog' in host.split('.')
-    publication_identity = blog_identity or matches(r'\b(?:newspaper|newsroom|news agency|publication|magazine)\b', f['publisher'])
-    platform = (host.endswith('.substack.com') or host.endswith('.bearblog.dev')) and bool(path.strip('/'))
-    platform = platform or (matches(r'\bsubstack\b', f['publisher']) and bool(re.fullmatch(r'/p/[^/]+/?', path)))
-    feed_path = (parsed(ctx.feed_url).path if parsed(ctx.feed_url) else '')
-    special_feed = ctx.policy.kind_hint in {'podcast', 'job', 'procurement_notice', 'research_paper', 'post'} or matches(r'\b(?:comments feed|comment feed|job feed|podcast feed|procurement feed|comments for)\b', f['publisher']) or matches(r'/(?:comments|comment-feed)(?:/|$)',feed_path)
-    family.add('rss_item', 'provenance', 5, ('origin', 'feed_url'), ctx.origin == 'rss' and bool(ctx.feed_url) and not special_feed and ctx.page_role not in {'utility', 'profile'} and (path not in {'', '/'} or publication_identity) and (ctx.page_role not in {'home','listing'} or publication_identity))
-    family.add('publication_platform', 'provenance', 5, ('url', 'site_name', 'feed_title'), platform)
-    leaf_blog = bool(re.search(r'/blog/[^/]+(?:/[^/]+)*/?$', path))
-    leaf_section = bool(re.search(r'/(?:posts?|articles|journal|notes|news|stories|updates|insights)/[^/]+(?:/[^/]+)*/?$', path))
-    family.add('blog_leaf', 'route', 5, url_fields, leaf_blog)
-    family.add('editorial_leaf', 'route', 3, url_fields, leaf_section)
-    date_route = False
-    for m in re.finditer(r'/(\d{4})(?:/(\d{2}))?(?:/(\d{2}))?/([^/]+)', path):
-        try:
-            date(int(m[1]), int(m[2] or 1), int(m[3] or 1))
-            if not m[4].isdigit(): date_route = True
-        except ValueError:
-            pass
-    family.add('dated_leaf', 'route', 3, url_fields, date_route)
-    family.add('publication_identity', 'publisher', 4, ('raw_title', 'raw_site_name', 'raw_site_description', 'feed_title'), publication_identity)
-    family.add('article_structure', 'structure', 3, ('title', 'content', 'author', 'created'), bool(title and f['visible'] and (bean.get('author') or bean.get('created'))))
-    family.add('generic_schema', 'structure', 3, ('schema_types',), 'article' in schema)
-    family.add('editorial_schema', 'structure', 4, ('schema_types',), bool(schema & {'blogposting','newsarticle','opinionnewsarticle','reviewnewsarticle','analysisnewsarticle'}))
-    family.add('publication_listing', 'structure', 3, ('content', 'page_role'), ctx.page_role in {'home','listing'} and publication_identity and 'dated_listing' in ctx.page_features)
-    essay = f['visible'] and matches(r'\b(?:I (?:am|have|was|wanted|think|spent)|my experience|in my opinion|we (?:explain|explore)|review|tutorial|analysis)\b', text)
-    family.add('developed_editorial', 'structure', 3, ('title','summary','content'), essay)
-    reporting_credit = matches(r'\b(?:Reuters|Xinhua|Associated Press)\b|新华社|新华网', title+' '+f['publisher']+' '+str(bean.get('author') or ''))
-    reporting_policy = eligible_reporting
-    family.add('reporting_source', 'publisher', 4, ('policy','feed_title','author','raw_title'), reporting_credit or reporting_policy)
-    reported_headline = matches(r'\b(?:stocks?|shares?|council|company|court|government)\b.{0,80}\b(?:close[sd]?|falls?|rise[sn]?|votes?|announces?|rules?|launches?)\b|(?:港股|恒指).{0,40}(?:跌|涨|漲|收報|收报)', title)
-    family.add('attributed_event_headline','structure',3,('raw_title','author','feed_title'),reporting_credit and reported_headline)
-    family.add('reviewed_detail', 'route', 3, ('policy','url','page_role'), eligible_policy)
-    subs['blog'].add('blog_leaf', 'route', 5, url_fields, leaf_blog)
-    subs['blog'].add('blog_identity', 'publisher', 4, ('raw_title','site_name','feed_title'), blog_identity or platform or (eligible_policy and ctx.policy.kind_hint == 'blog'))
-    subs['blog'].add('blog_schema','schema',5,('schema_types',), bool(schema & {'blogposting','opinionnewsarticle','reviewnewsarticle','analysisnewsarticle'}))
-    subs['blog'].add('editorial_labels', 'publisher', 4, ('rss_tags','article_sections','tags'),
-                      bool(set(re.findall(r'\w+', f['labels'])) & {'blog','opinion','editorial','newsletter','analysis','review'}))
-    subs['blog'].add('authored_form','form',3,('title','content'),essay)
-    subs['news'].add('reporting_source','publisher',4,('policy','author','feed_title'), reporting_credit or reporting_policy)
-    subs['news'].add('reporting_identity','publisher',3,('raw_site_name','feed_title'),matches(r'\b(?:newspaper|news agency)\b', f['publisher']))
-    reported = (reporting_credit and reported_headline) or matches(r'\b(?:said|according to|reported|interview|live coverage)\b', text) and matches(r'\b(?:announced|reports?|launched|closed|veto|shares|stocks|today|yesterday|interview)\b', text)
-    family.add('reported_structure','structure',3,('title','summary','content'), f['visible'] and reported)
-    subs['news'].add('reporting_form','form',4,('title','content'), reported)
-    explicit_editorial = matches(r'\b(?:opinion|editorial|analysis|review)\b',f['labels'])
-    subs['news'].add('news_schema','schema',4,('schema_types',),'newsarticle' in schema and not explicit_editorial and not (schema & {'opinionnewsarticle','reviewnewsarticle','analysisnewsarticle'}) and (reported or reporting_policy or reporting_credit))
-    issuer = eligible_policy and ctx.policy.mode == 'non_news' and ctx.policy.kind_hint in {'press_release','earnings_report'}
-    issuer = issuer or f['issuer'] or 'publisher_is_issuer' in ctx.page_features
-    subs['press_release'].add('issuer_identity','publisher',4,('policy','page_features'),issuer)
-    subs['press_release'].add('release_route','route',3,url_fields,bool(re.search(r'/(?:press-releases|news-releases)/[^/]+',path)))
-    release_form = issuer and (matches(r'\b(?:announces?|launch(?:es|ed)?|releases?|released|is now available)\b',title) or (matches(r'\bv?\d+\.\d+\.\d+\b',title) and matches(r'\b(?:is out|stable release|install or update)\b',text))) and matches(r'\b(?:version|v\d|features|availability|contact|release|launch|adds|improvements)\b',body)
-    subs['press_release'].add('issuer_release','form',5,('title','content','policy'),release_form)
-    if release_form:
-        subs['news'].signals = [s for s in subs['news'].signals if s['family'] != 'form']
-    trace = family.trace()
-    subtype_traces = {k:v.trace() for k,v in subs.items()}
-    ranked = sorted(subtype_traces, key=lambda k: subtype_traces[k]['score'], reverse=True)
-    top, runner = ranked[:2]
-    margin = subtype_traces[top]['score']-subtype_traces[runner]['score']
-    kind = 'site' if trace['score'] < config.editorial_threshold else top if subtype_traces[top]['score'] >= config.subtype_threshold and margin >= config.subtype_margin else 'blog'
-    fallback = kind == 'blog' and (subtype_traces[top]['score'] < config.subtype_threshold or margin < config.subtype_margin)
-    details = {'scoring_version': VERSION, 'family_score': trace['score'], 'family_trace': trace,
-               'subtype_scores': subtype_traces, 'winning_margin': margin, 'page_role':ctx.page_role,
-               'thresholds': {k:getattr(config,k) for k in ('editorial_threshold','subtype_threshold','subtype_margin')},
-               'input_truncated': f['truncated'], 'clause':'CK-005/CK-006/CK-018-EDITORIAL'}
-    fields = tuple(dict.fromkeys(field for t in [trace,*subtype_traces.values()] for sig in t['signals'] for field in sig['fields']))
-    return {'kind':kind, 'rule_id':'editorial_scoring' if kind != 'site' else 'fallback_unresolved',
-            'fields': fields, 'reason':'article_subtype_fallback' if fallback else 'unresolved' if kind=='site' else 'editorial_subtype', 'details':details}
+def collector_scores(bean, ctx, rules, default_kind=None):
+    """CK-020-SCORE: capped canonical candidates; unknown is never a site vote."""
+    from utils.kinds import (BLOG, NEWS, ANNOUNCEMENT, PROCUREMENT, FINANCIAL_REPORT,
+        DOCUMENTATION, RESEARCH, REPOSITORY, OFFERING, EVENT_INFORMATION, SITE)
+    f=features(bean,ctx); path=f['path']; host=f['host']; text=f['text']; title=f['title']
+    candidates={}
+    def add(kind,family,points,fields,signal):
+        row=candidates.setdefault(kind,{'signals':[]})
+        row['signals'].append({'family':family,'raw_points':points,'fields':list(fields),'signal_id':signal})
+    source_matches=[]
+    for rule in rules:
+        fields=rule.evidence(bean,ctx)
+        if fields and rule.behavior=='hint':
+            add(rule.kind,'source',rule.points,fields,rule.id); source_matches.append(rule.id)
+            if not rule.pattern and (rule.match.get('path_regex') or rule.match.get('urls') or 'detail_page' in rule.require):
+                add(rule.kind,'route',4,fields,rule.id+'_detail_route')
+    policy_eligible=not ctx.policy.hosts or host in ctx.policy.hosts
+    mixed_news=ctx.policy.mode=='mixed' and any(path==prefix.rstrip('/') or path.startswith(prefix.rstrip('/')+'/') for prefix in ctx.policy.news_paths)
+    hinted=(ctx.policy.kind_hint or ('news' if ctx.policy.mode=='reporting' or mixed_news else default_kind)) if policy_eligible else None
+    if hinted:
+        add(hinted,'source',2,('policy',),'source_default')
+    if policy_eligible and mixed_news:
+        add(NEWS,'route',4,('policy','url'),'scoped_reporting_path')
+    route_kinds={BLOG:r'/(?:blog|posts?|articles|journal|notes|news|stories|updates|insights)/[^/]+',
+        ANNOUNCEMENT:r'/(?:press[-_]releases?|news[-_]releases?|statements)/[^/]+',
+        DOCUMENTATION:r'/(?:docs?|glossary|reference|manual)/',
+        OFFERING:r'/(?:products?|services?|shop)/[^/]+',
+        EVENT_INFORMATION:r'/events?/[^/]+',
+        REPOSITORY:r'/(?:datasets?|packages?|project)/[^/]+',
+        PROCUREMENT:r'/(?:opportunities|solicitations|tenders|awards|contracts)/[^/]+',
+        RESEARCH:r'/(?:papers|research|whitepapers)/[^/]+',
+        FINANCIAL_REPORT:r'/(?:earnings|financial-results|financial-reports)/[^/]+',
+        'podcast':r'/(?:podcasts?|episodes)/[^/]+', 'job':r'/(?:jobs|careers)/[^/]+',
+        'news':r'/(?:news|stories|articles)/[^/]+'}
+    for kind,pattern in route_kinds.items():
+        if matches(pattern,path): add(kind,'route',2,('url',),'item_section')
+    publisher=f['publisher']+' '+str(ctx.raw_description or bean.get('description') or '')
+    for kind,pattern in {BLOG:r'\b(?:blog|newsletter|personal journal)\b',NEWS:r'\b(?:newspaper|news agency)\b',
+        ANNOUNCEMENT:r'\b(?:press releases?|news releases?)\b',DOCUMENTATION:r'\b(?:documentation|API reference|glossary)\b'}.items():
+        if matches(pattern,publisher): add(kind,'source',2,('site_name','description'),'publisher_identity')
+    forms={
+        BLOG: f['visible'] and matches(r'\b(?:I (?:am|have|was|think|spent)|my experience|opinion|review|tutorial|analysis|in this (?:article|post)|we (?:explain|explore)|step[- ]by[- ]step)\b',text),
+        NEWS: f['visible'] and matches(r'\b(?:said|according to|reported|interview)\b',text) and matches(r'\b(?:announced|launched|today|yesterday|shares|stocks|closed|voted)\b',text),
+        ANNOUNCEMENT: matches(r'\b(?:for immediate release|press release|news release|official statement)\b',text) and matches(r'\b(?:announces?|launches?|contact|statement|released)\b',text),
+        DOCUMENTATION: matches(r'\b(?:API reference|parameters|syntax|glossary|installation|usage|manual)\b',text) and matches(r'\b(?:returns?|options?|definition|install|configuration|example|function|command)\b',text),
+        REPOSITORY: matches(r'\b(?:pip install|npm install|git clone|dependencies|source code|dataset|data schema)\b',text) and matches(r'\b(?:version|license|download|install|schema|columns|files|repository)\b',text),
+        OFFERING: matches(r'\b(?:buy now|add to cart|book now|request a quote|pricing|purchase)\b',text) and matches(r'\b(?:product|service|specifications|features|availability|subscription)\b',text),
+        EVENT_INFORMATION: matches(r'\b(?:register|registration|tickets|RSVP|attend)\b',text) and matches(r'\b(?:venue|location|online|webinar|conference|meetup)\b',text) and matches(r'\b(?:20\d\d[-/]\d{1,2}[-/]\d{1,2}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2})\b',text),
+        FINANCIAL_REPORT: matches(r'\b(?:quarter|Q[1-4]|fiscal year)\b',title) and matches(r'\b(?:revenue|net income|earnings per share|financial statements)\b',text) and matches(r'\b(?:our results|we report|company reports|investor relations|consolidated statements)\b',text),
+    }
+    for kind,form in forms.items():
+        if form: add(kind,'form',4,('title','summary','content'),'primary_form')
+    # CK-022: publication patterns provide 8 support units without invented body evidence.
+    publication = None
+    if 'forum' in host.split('.'):
+        publication = ('post', 'forum_publication')
+    elif host == 'bearblog.dev' or host.endswith('.bearblog.dev'):
+        publication = (BLOG, 'bearblog_publication')
+    else:
+        dated = bool(re.search(r'/(?:19|20)\d{2}/(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])(?:/|$)', path))
+        suffix = host.rsplit('.', 1)[-1] in {'ai','org','dev','tech','io','ing','biz','me','rock','rocks'}
+        section = bool(re.search(r'/(?:posts?|articles?|journal|notes|news|stories|updates|insights)/[^/]+', path))
+        if dated or suffix or section:
+            kind = ANNOUNCEMENT if forms[ANNOUNCEMENT] else NEWS if forms[NEWS] else BLOG
+            publication = (kind, 'dated_publication' if dated else 'editorial_publication' if section else 'publication_suffix')
+    if publication:
+        add(publication[0], 'publication', 8, ('url',), publication[1])
+    # CK-020: issuer financial results can be published on release/news detail routes.
+    if forms[FINANCIAL_REPORT] and matches(r'/(?:press-releases|news-releases|news|reports)/[^/]+',path):
+        add(FINANCIAL_REPORT,'route',2,('url',),'financial_publication_route')
+    for kind,helper in [('podcast',podcast_evidence),('video',video_evidence),('audio',audio_evidence),
+        ('image',image_evidence),('job',job_evidence),('game',game_evidence),('post',post_evidence),
+        (RESEARCH,research_paper_evidence),(RESEARCH,whitepaper_evidence)]:
+        identity,form,corroboration=helper(bean,ctx,f)
+        if identity and form: add(kind,'form',4,('title','content'),helper.__name__)
+    # CK-020: positive site requires both route and matching item-purpose evidence.
+    utility=re.search(r'/(about(?:-us)?|privacy(?:-policy)?|contact(?:-us)?|terms(?:-of-service)?|login|sign-in)/?$',path,re.I)
+    if utility and matches(r'\b(?:about us|privacy|contact|terms|sign in|log in)\b',title+' '+f['body']):
+        add(SITE,'route',4,('url',),'utility_route'); add(SITE,'form',4,('title','content'),'utility_form')
+    if not path.strip('/') and f['visible'] and matches(r'\b(?:welcome to|our services|our company|official website)\b',text):
+        add(SITE,'route',4,('url',),'home_route'); add(SITE,'form',4,('title','content'),'home_form')
+    # Native item grammar supplies independent host + item-identifier evidence.
+    direct=[]
+    if host in {'pypi.org','www.pypi.org'} and re.fullmatch(r'/project/[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.+-]+/)?',path): direct.append((REPOSITORY,'pypi_package'))
+    if host in {'github.com','www.github.com'} and re.fullmatch(r'/[^/]+/[^/]+(?:/(?:tree|blob)/.+)?/?',path) and path.strip('/').split('/')[0] not in {'orgs','users','settings','features','marketplace','topics','collections','sponsors','about','readme','enterprise','security','customer-stories'}:
+        direct.append((REPOSITORY,'github_repository'))
+    for kind,ident in direct:
+        add(kind,'route',4,('url',),ident+'_host'); add(kind,'form',4,('url',),ident+'_item')
+    # CK-020: existing source labels are weak hints; never consume prior generated output.
+    tags=bean.get('tags') or ()
+    if isinstance(tags,str): tags=(tags,)
+    source_tags=(*ctx.rss_tags, *(tags if '_kind_decision' not in bean else ()))
+    label_kinds={'opinion':BLOG,'review':BLOG,'analysis':BLOG,'tutorial':BLOG,
+                 'press release':ANNOUNCEMENT,'press_release':ANNOUNCEMENT,
+                 'rfp':PROCUREMENT,'rfq':PROCUREMENT,'rfi':PROCUREMENT,
+                 'dataset':REPOSITORY,'package':REPOSITORY,'code':REPOSITORY}
+    for tag in source_tags:
+        label=str(tag).strip().casefold()
+        kind=label_kinds.get(label,label)
+        if kind in {BLOG,NEWS,ANNOUNCEMENT,REPOSITORY,DOCUMENTATION,PROCUREMENT}:
+            add(kind,'source',1,('rss_tags','tags'),'source_label')
+    for kind,row in candidates.items():
+        row.update(kind=kind,**candidate_trace(row))
+    return candidates, source_matches, f['truncated']
+
+
+def priority_identity(bean, ctx):
+    """CK-021: ordered homepage, social, publication and release identities."""
+    from .registry import normalize_url
+    url = normalize_url(ctx.final_url or bean.get('url'))
+    p = parsed(url)
+    if not p:
+        return None
+    host, path = p.hostname.lower(), unquote(p.path)
+    base = normalize_url(bean.get('base_url'))
+    def result(kind, rule, fields=('url',)):
+        return {'kind': kind, 'rule_id': rule, 'fields': fields}
+    if (not path.strip('/') and not p.query) or (base and url.rstrip('/') == base.rstrip('/')):
+        return result('site', 'homepage_identity')
+    social_hosts = {'linkedin.com', 'x.com', 'twitter.com', 'tiktok.com', 'instagram.com',
+                    'threads.net', 'threads.com', 'bsky.app', 'reddit.com', 'facebook.com',
+                    'youtube.com', 'youtu.be', 'pinterest.com'}
+    social_host = host.removeprefix('www.').removeprefix('mobile.').removeprefix('m.').removeprefix('old.')
+    if social_host in social_hosts:
+        flags = set(ctx.page_features)
+        schema = {str(t).rsplit('/', 1)[-1].casefold() for t in ctx.schema_types}
+        if (social_host in {'youtube.com', 'youtu.be'} or
+            re.search(r'/(?:video|videos|reel|reels|tv)(?:/|$)', path, re.I) or
+            'primary_video' in flags or 'videoobject' in schema):
+            return result('video', 'social_video_identity')
+        if re.search(r'/(?:photo|photos|pin)(?:/|$)', path, re.I) or 'primary_image' in flags or 'imageobject' in schema:
+            return result('image', 'social_image_identity')
+        return result('post', 'social_publisher_identity')
+    if (re.search(r'/(?:blogs?|newsletter)(?:/|$)', path, re.I) or
+        re.search(r'(?:^|\.)(?:blog|newsletter)(?:\.|$)', host, re.I)):
+        return result('blog', 'blog_url_identity')
+    for field, value in (('url', url), ('base_url', base), ('domain_name', bean.get('domain_name'))):
+        source = parsed(value) if value and '://' in value else None
+        source_host = source.hostname if source else str(value or '').split('/')[0]
+        if any(source_host == domain or source_host.endswith('.' + domain) for domain in
+               ('wordpress.com', 'wordpress.org', 'blogspot.com', 'substack.com', 'medium.com',
+                'blogger.com', 'write.as', 'wonderhowto.com')):
+            return result('blog', 'blog_platform_identity', (field,))
+    if re.search(r'/(?:[^/]*press[-_]*releases?[^/]*)(?:/|$)', path, re.I):
+        return result('announcement', 'release_url_identity')
+    return None
+
+
+def reporting_name_identity(bean, ctx):
+    """CK-021: publisher-name reporting identity after reviewed source mappings."""
+    for field, value in (('url', ctx.final_url or bean.get('url')), ('base_url', bean.get('base_url')),
+                         ('domain_name', bean.get('domain_name')), ('site_name', ctx.raw_site_name or bean.get('site_name'))):
+        p = parsed(value) if value and '://' in value else None
+        name = p.hostname if p else str(value or '')
+        if re.search(r'news|times', name, re.I):
+            return {'kind': 'news', 'rule_id': 'reporting_name_identity', 'fields': (field,)}
+    return None

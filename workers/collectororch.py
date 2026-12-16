@@ -5,6 +5,7 @@ import uuid
 import yaml
 from dataclasses import replace
 from pathlib import Path
+from datacollectors.content_kind.models import ScoreConfig
 from datacollectors.content_kind.registry import load_kind_rules
 from datacollectors.content_kind.journal import KindEvidenceJournal, EVENTS_KEY, LAST_EVENT_KEY
 from datacollectors import RSSFeedCollector, GovInfoRSSCollector, RedditCollector, HackerNewsCollector, SECFilingCollector, AsyncWebScraper
@@ -109,7 +110,6 @@ def validate_bean_item(item: dict) -> bool:
         and item.get(COLLECTED)
         and item.get(CREATED)
         and item.get(BASE_URL)
-        and item.get(KIND)
     )
 
 def validate_chatter_item(item: dict) -> bool:
@@ -135,7 +135,7 @@ _RESERVED_KIND_KEYS = frozenset({KIND_CONTEXT_KEY, KIND_DECISION_KEY, EVENTS_KEY
 
 # CK-013/CK-017-BASE: validate source policy before classification.
 def _policy_from_entry(feed_url: str, group: str, entry: dict | None) -> KindPolicy:
-    base = _RSS_GROUP_POLICIES[group]
+    base = replace(_RSS_GROUP_POLICIES[group], source_group=group)
     if not entry:
         return base
     if not isinstance(entry, dict):
@@ -152,8 +152,6 @@ def _policy_from_entry(feed_url: str, group: str, entry: dict | None) -> KindPol
         raise ValueError(f"{feed_url}: {exc}") from exc
     if mode not in _POLICY_MODES:
         raise ValueError(f"{feed_url}: invalid mode {mode!r}")
-    if group != "rss" and (mode != base.mode or (kind_hint or None) != (base.kind_hint or None)):
-        raise ValueError(f"{feed_url}: mode/kind_hint must agree with group {group}")
     if mode in {"reporting", "mixed"} and kind_hint:
         raise ValueError(f"{feed_url}: {mode} rejects kind_hint")
     if mode == "non_news":
@@ -163,7 +161,7 @@ def _policy_from_entry(feed_url: str, group: str, entry: dict | None) -> KindPol
         raise ValueError(f"{feed_url}: invalid kind_hint {kind_hint!r}")
     if news_paths and mode != "mixed":
         raise ValueError(f"{feed_url}: only mixed permits nonempty news_paths")
-    return KindPolicy(mode=mode, kind_hint=kind_hint, hosts=hosts, news_paths=news_paths)
+    return KindPolicy(mode=mode, kind_hint=kind_hint, hosts=hosts, news_paths=news_paths, source_group=group)
 
 
 def parse_sources(sources: str) -> dict:
@@ -230,13 +228,16 @@ class Collector:
         self.cache = cache
         rule_path = os.getenv("CONTENT_KIND_RULES", str(Path(__file__).resolve().parents[1] / "factory/content_kind_sources.yaml"))
         self.kind_rules = load_kind_rules(rule_path)
+        self.kind_config = ScoreConfig.from_env()
         self.kind_journal = KindEvidenceJournal.from_env()
         self.batch_size = batch_size
-        self.rss_collector = RSSFeedCollector(batch_size)
-        self.govinfo_collector = GovInfoRSSCollector(batch_size)
-        self.reddit_collector = RedditCollector(batch_size)
-        self.hn_collector = HackerNewsCollector(batch_size)
-        self.sec_filing_collector = SECFilingCollector(batch_size)
+        self.kind_options = {"source_rules":self.kind_rules, "acceptance_min_score":self.kind_config.min_score,
+                             "acceptance_min_margin":self.kind_config.min_margin}
+        self.rss_collector = RSSFeedCollector(batch_size,kind_options=self.kind_options)
+        self.govinfo_collector = GovInfoRSSCollector(batch_size,kind_options=self.kind_options)
+        self.reddit_collector = RedditCollector(batch_size,kind_options=self.kind_options)
+        self.hn_collector = HackerNewsCollector(batch_size,kind_options=self.kind_options)
+        self.sec_filing_collector = SECFilingCollector(batch_size,kind_options=self.kind_options)
         # self.webscraper = AsyncWebScraper(batch_size*_SCRAPER_CHUNK_SIZE)
         self.webscraper = AsyncWebScraper(batch_size*batch_size)
 
@@ -274,11 +275,9 @@ class Collector:
         [publisher.pop(key, None) for key in list(publisher) if not publisher[key]]
         
         bean = item
-        if language := (item.get(ARTICLE_LANGUAGE) or item.get(LANGUAGE)):
-            bean[LANGUAGE] = language
-        # if is_bean_scrapable(bean):
-        #     bean.pop(CONTENT, None)
-        [bean.pop(key, None) for key in list(bean) if key not in _RESERVED_KIND_KEYS and ((key in BEAN_EXCLUDED_FIELDS) or (not bean[key]))]
+        if is_bean_scrapable(bean):
+            bean.pop(CONTENT, None)
+        [bean.pop(key, None) for key in list(bean) if key not in _RESERVED_KIND_KEYS and ((key in BEAN_EXCLUDED_FIELDS) or (not bean[key] and key != KIND))]
 
         return (
             bean if validate_bean_item(bean) else None,
@@ -316,7 +315,9 @@ class Collector:
 
         for item in items:
             context = item.get(KIND_CONTEXT_KEY) or KindContext()
-            apply_kind_decision(item, context=replace(context, source_rules=getattr(self, "kind_rules", ())))
+            apply_kind_decision(item, context=replace(context, source_rules=getattr(self, "kind_rules", ()),
+                acceptance_min_score=getattr(self, "kind_config", ScoreConfig()).min_score,
+                acceptance_min_margin=getattr(self, "kind_config", ScoreConfig()).min_margin))
         await self._record_kind_events(items)
         beans, chatters, publishers = self._split_items(items)
         del items
@@ -465,7 +466,8 @@ class Collector:
             item[DOMAIN_NAME] = extract_source(item[URL])
             item = cleanup_item(item, preserve_kind_context=True)
             apply_kind_decision(item, context=KindContext(origin="raw", original_url=item.get(URL),
-                source_rules=getattr(self, "kind_rules", ())), default_kind=SITE)
+                source_rules=getattr(self, "kind_rules", ()),
+                acceptance_min_score=getattr(self,"kind_config",ScoreConfig()).min_score, acceptance_min_margin=getattr(self,"kind_config",ScoreConfig()).min_margin), default_kind=SITE)
             return item
 
         async for chunk in decache_beans_async(self.cache, "raw", COLLECTED, self.batch_size):

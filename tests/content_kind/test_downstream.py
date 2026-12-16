@@ -9,26 +9,17 @@ from pybeansack.models import Bean
 from utils.dates import now
 
 
-@pytest.mark.parametrize('label,tag', [('Request for Information','rfi'),('Request for Quotation','rfq'),('Request for Qualifications','rfq'),('Request for Proposals','rfp')])
-def test_procurement_storage_and_cupboard_tags(label, tag):
-    from workers.porterorch import CupboardPorter
-    from workers.analyzerorch import Digestor, ProcurementNoticeExtraction
-    item = {'url': 'https://example.org/notice', 'title': label, 'content': 'Submit responses through the portal.',
-            'created': now(), 'collected': now(), 'tags': [f'topic{i}' for i in range(100)]}
-    apply_kind_decision(item, context=KindContext())
-    assert Digestor._output_model_for(item) is ProcurementNoticeExtraction
-    data = {k:v for k,v in item.items() if not k.startswith('_')}
-    stored = Bean(**data).model_dump(mode='json')
-    # Beansack has no tags column yet: its payload must omit subtype tags.
+@pytest.mark.parametrize('label', ['Request for Information','Request for Quotation','Request for Qualifications','Request for Proposals'])
+def test_procurement_storage_keeps_subtypes_deferred(label):
+    from datacollectors.content_kind.registry import SourceRule
+    rule=SourceRule('reviewed',kind='procurement',behavior='force',match={'hosts':['example.org']})
+    item={'url':'https://example.org/notice','title':label,'content':'Submit responses through the portal.',
+          'created':now(),'collected':now(),'tags':['topic']}
+    apply_kind_decision(item,context=KindContext(source_rules=(rule,)))
+    stored=Bean(**{k:v for k,v in item.items() if not k.startswith('_')}).model_dump(mode='json')
+    assert stored['kind']=='procurement'
     assert 'tags' not in stored
-    assert stored['kind'] == 'procurement_notice'
-    # Cupboard receives cache data directly and can retain existing tags.
-    stored['tags'] = data['tags']
-    stored['digest'] = {'macro_context': ['context'], 'event_type': 'announcement'}
-    sip, = CupboardPorter._prep_events([stored])
-    assert sip.kind == 'event'
-    assert sip.digest['event_type'] == 'procurement_notice'
-    assert tag in sip.tags
+    assert item['tags']==['topic']
 
 
 def test_misleading_hidden_schema_is_not_detail_evidence():

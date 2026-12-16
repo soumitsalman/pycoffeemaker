@@ -27,7 +27,7 @@ Field-name constants come from `utils/fields.py`. A collected item may contain B
 | `image_url` | First image link in `entry.links`; otherwise first `media_content.url`; first `media_thumbnail.url`; then `entry.image.href`. Relative URLs are resolved against the feed site URL. Image data URIs retain payload case; raw SVG is converted to a Base64 image data URI. Invalid embedded data or unsupported URL schemes become `None`. |
 | `rss_feed` | The configured feed URL. |
 | `site_language` | `feed.language`. |
-| `kind` | Assigned by `guess_content_type()` using the precedence and capped evidence scores in [CONTENT_KIND_CLASSIFICATION.md](CONTENT_KIND_CLASSIFICATION.md) (CK-003/017): verified document/native identity, specialized forms and page roles, retained recurring formats, then editorial scoring and explicit compatibility fallbacks. |
+| `kind` | Assigned by `guess_content_type()` using the precedence and capped evidence scores in [CONTENT_KIND_CLASSIFICATION.md](CONTENT_KIND_CLASSIFICATION.md) (CK-020): explicit source forces, otherwise scored deterministic acceptance. Unresolved kind is `None`; `site` requires positive general-page evidence. Source hints never bypass thresholds. |
 
 The site URL used for relative-link resolution is the first HTTP URL among `feed.link`, the configured feed URL, and the first entry link.
 
@@ -82,7 +82,7 @@ The production worker requests Reddit JSON mode. RSS parsing remains an implemen
 
 `Collector._split_item()` separates each combined item into:
 
-- a Bean requiring `title`, `collected`, `created`, `base_url`, and `kind`;
+- a Bean requiring `title`, `collected`, `created`, `base_url`, and optional nullable `kind`;
 - Chatter requiring `chatter_url`, `url`, and at least one engagement value;
 - a Publisher requiring `domain_name` and `base_url`.
 

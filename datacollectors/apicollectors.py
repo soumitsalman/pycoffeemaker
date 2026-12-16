@@ -197,6 +197,7 @@ def _rss_kind_context(feed, feed_url, policy=None, tags=None, *, origin="rss", n
     feed_meta = getattr(feed, "feed", None) or {}
     return KindContext(
         origin=origin,
+        source_group=policy.source_group if policy else None,
         feed_url=feed_url,
         publisher_url=feed_meta.get("link"),
         feed_title=feed_meta.get("title"),
@@ -219,6 +220,9 @@ def _build_rss_item(
     policy=None,
     origin: str = "rss",
     classify: bool = True,
+    source_rules=(),
+    acceptance_min_score=8,
+    acceptance_min_margin=3,
 ):
     current_time = now()
     created_time = created_from_parsed(entry.get("published_parsed") or entry.get("updated_parsed"))
@@ -276,6 +280,8 @@ def _build_rss_item(
             item,
             context=replace(_rss_kind_context(feed, feed_url, policy, item.get(TAGS), origin=origin),
                 native_item_id=entry.get('id') or entry.get('guid'),
+                source_rules=source_rules, acceptance_min_score=acceptance_min_score,
+                acceptance_min_margin=acceptance_min_margin,
                 page_features=tuple(dict.fromkeys(
                     'primary_audio' if str(link.get('type', '')).startswith('audio/') else 'primary_video'
                     for link in (*entry.get('enclosures', ()), *entry.get('links', ()))
@@ -305,7 +311,7 @@ def _parse_reddit_rss_entry(entry) -> tuple[str | None, str | None, str | None]:
     return external_url, comments_url, selftext
 
 
-def _build_reddit_rss_item(entry, subreddit_name, default_kind: str, entry_link: str | None = None):
+def _build_reddit_rss_item(entry, subreddit_name, default_kind: str, entry_link: str | None = None, *, kind_options=None):
     subreddit = f"r/{subreddit_name}"
     current_time = now()
     created = created_from_parsed(entry.get("published_parsed") or entry.get("updated_parsed"))
@@ -333,7 +339,7 @@ def _build_reddit_rss_item(entry, subreddit_name, default_kind: str, entry_link:
     }, preserve_kind_context=True)  # CK-004: raw Reddit RSS title before cleanup.
     apply_kind_decision(
         item,
-        context=KindContext(origin="reddit", is_self_post=is_self_post),
+        context=KindContext(origin="reddit", is_self_post=is_self_post, **(kind_options or {})),
         default_kind=default_kind,
     )
     return item
@@ -357,11 +363,11 @@ class _RedditPost:
         self.author = type('A', (), {'name': author})()
 
 
-def _build_reddit_json_item(post_data: dict, subreddit_name: str, default_kind: str):
-    return _build_reddit_item(_RedditPost(post_data), subreddit_name, default_kind)
+def _build_reddit_json_item(post_data: dict, subreddit_name: str, default_kind: str, *, kind_options=None):
+    return _build_reddit_item(_RedditPost(post_data), subreddit_name, default_kind, kind_options=kind_options)
 
 
-def _build_reddit_item(post, subreddit_name, default_kind: str):
+def _build_reddit_item(post, subreddit_name, default_kind: str, *, kind_options=None):
     subreddit = f"r/{subreddit_name}"
     current_time = now()
     created_time = from_timestamp(post.created_utc)
@@ -403,13 +409,13 @@ def _build_reddit_item(post, subreddit_name, default_kind: str):
     item = cleanup_item(item, preserve_kind_context=True)
     apply_kind_decision(
         item,
-        context=KindContext(origin="reddit", is_self_post=is_self_post),
+        context=KindContext(origin="reddit", is_self_post=is_self_post, **(kind_options or {})),
         default_kind=default_kind,
     )
     return item
 
 
-def _build_hackernews_item(story: dict, default_kind: str):
+def _build_hackernews_item(story: dict, default_kind: str, *, kind_options=None):
     current_time = now()
     created_time = from_timestamp(story['time'])
     story_id = story['id']
@@ -453,6 +459,7 @@ def _build_hackernews_item(story: dict, default_kind: str):
             origin="hackernews",
             native_type=story.get(TYPE),
             is_self_post=is_self_post,
+            **(kind_options or {}),
         ),
         default_kind=default_kind,
     )
@@ -512,8 +519,9 @@ class RSSFeedCollector(APICollectorBase):
         "https://www.sec.gov/news/speeches-statements.rss",
     }
 
-    def __init__(self, batch_size: int):
+    def __init__(self, batch_size: int, *, kind_options=None):
         super().__init__(batch_size)
+        self.kind_options = kind_options or {}
 
     async def collect(self, url: str, default_kind: str = NEWS, *, policy: KindPolicy | None = None) -> list[dict]:
         if excluded_url(url):
@@ -529,30 +537,30 @@ class RSSFeedCollector(APICollectorBase):
         )
         if url in self._STATEMENT_URLS:
             items = self._extract_sec_statements_rss_entries(
-                feed, url, source_url, policy=policy, default_kind=OFFICIAL_STATEMENT if policy is None else legacy_default
+                feed, url, source_url, policy=policy, kind_options=self.kind_options, default_kind=ANNOUNCEMENT if policy is None else legacy_default
             )
         else:
-            items = self._extract_default_rss_entries(feed, url, source_url, legacy_default, policy=policy)
+            items = self._extract_default_rss_entries(feed, url, source_url, legacy_default, policy=policy, kind_options=self.kind_options)
 
         return _return_collected(extract_source(source_url), _clear_common_rss_bodies(items))
 
     @staticmethod
-    def _extract_sec_statements_rss_entries(feed, feed_url: str, site_url: str, *, policy=None, default_kind: str = OFFICIAL_STATEMENT) -> list[dict]:
+    def _extract_sec_statements_rss_entries(feed, feed_url: str, site_url: str, *, policy=None, default_kind: str = ANNOUNCEMENT, kind_options=None) -> list[dict]:
         items = []
         for entry, entry_link in _extract_rss_entries(feed, feed_url, site_url):
             item = _build_rss_item(
-                feed, feed_url, site_url, entry, default_kind, entry_link=entry_link, policy=policy
+                feed, feed_url, site_url, entry, default_kind, entry_link=entry_link, policy=policy, **(kind_options or {})
             )
             item[AUTHOR] = strip_html_tags(entry.get('description', ''))
             items.append(cleanup_item(item, preserve_kind_context=True))
         return items
 
     @staticmethod
-    def _extract_default_rss_entries(feed, feed_url: str, site_url: str, default_kind: str, policy=None) -> list[dict]:
+    def _extract_default_rss_entries(feed, feed_url: str, site_url: str, default_kind: str, policy=None, kind_options=None) -> list[dict]:
         items = []
         for entry, entry_link in _extract_rss_entries(feed, feed_url, site_url):
             items.append(_build_rss_item(
-                feed, feed_url, site_url, entry, default_kind, entry_link=entry_link, policy=policy
+                feed, feed_url, site_url, entry, default_kind, entry_link=entry_link, policy=policy, **(kind_options or {})
             ))
         return items
 
@@ -567,8 +575,9 @@ class GovInfoRSSCollector(APICollectorBase):
     )
     _FORMAT_PRIORITY = {"htm": 0, "html": 0, "txt": 0, "pdf": 1}
 
-    def __init__(self, batch_size: int):
+    def __init__(self, batch_size: int, *, kind_options=None):
         super().__init__(batch_size)
+        self.kind_options = kind_options or {}
 
     @classmethod
     def _select_content_url(cls, entry) -> str | None:
@@ -638,7 +647,7 @@ class GovInfoRSSCollector(APICollectorBase):
                 log.debug(event="govinfo_content_unavailable", feed=feed_url, package_id=package_id)
                 continue
             items.append(_build_rss_item(
-                feed, feed_url, site_url, entry, None, entry_link=content_url, origin="govinfo"
+                feed, feed_url, site_url, entry, None, entry_link=content_url, origin="govinfo", **self.kind_options
             ))
         return items
 
@@ -666,8 +675,9 @@ class GovInfoRSSCollector(APICollectorBase):
         return _return_collected("govinfo", items)
 
 class RedditCollector(APICollectorBase):
-    def __init__(self, batch_size: int):
+    def __init__(self, batch_size: int, *, kind_options=None):
         super().__init__(batch_size)
+        self.kind_options = kind_options or {}
         self._reddit_client = None
 
     def _reddit_client_instance(self):
@@ -699,7 +709,7 @@ class RedditCollector(APICollectorBase):
         )
         async def _collect():
             sr = await self._reddit_client_instance().subreddit(subreddit_name)
-            return [_build_reddit_item(post, subreddit_name, default_kind) async for post in sr.hot(limit=25) if not excluded_url(post.url)]
+            return [_build_reddit_item(post, subreddit_name, default_kind, kind_options=self.kind_options) async for post in sr.hot(limit=25) if not excluded_url(post.url)]
 
         return _return_collected(subreddit_name, await _collect())
 
@@ -709,7 +719,7 @@ class RedditCollector(APICollectorBase):
         if not data:
             return _return_collected(subreddit_name, None)
         children = data.get('data', {}).get('children', [])
-        items = [_build_reddit_json_item(c['data'], subreddit_name, default_kind)
+        items = [_build_reddit_json_item(c['data'], subreddit_name, default_kind, kind_options=self.kind_options)
                  for c in children
                  if c.get('kind') == 't3' and not excluded_url(c.get('data', {}).get('url'))]
         return _return_collected(subreddit_name, items)
@@ -721,19 +731,20 @@ class RedditCollector(APICollectorBase):
             return _return_collected(subreddit_name, None)
         site_url = _get_site_url(feed.feed.get('link'), url)
         return _return_collected(subreddit_name,
-            self._extract_reddit_rss_entries(feed, url, subreddit_name, default_kind, site_url))
+            self._extract_reddit_rss_entries(feed, url, subreddit_name, default_kind, site_url, kind_options=self.kind_options))
 
     @staticmethod
-    def _extract_reddit_rss_entries(feed, feed_url: str, subreddit_name: str, default_kind: str, site_url: str) -> list[dict]:
+    def _extract_reddit_rss_entries(feed, feed_url: str, subreddit_name: str, default_kind: str, site_url: str, kind_options=None) -> list[dict]:
         items = []
         for entry, entry_link in _extract_rss_entries(feed, feed_url, site_url):
-            items.append(_build_reddit_rss_item(entry, subreddit_name, default_kind, entry_link=entry_link))
+            items.append(_build_reddit_rss_item(entry, subreddit_name, default_kind, entry_link=entry_link, kind_options=kind_options))
         return items
 
 
 class HackerNewsCollector(APICollectorBase):
-    def __init__(self, batch_size: int):
+    def __init__(self, batch_size: int, *, kind_options=None):
         super().__init__(batch_size)
+        self.kind_options = kind_options or {}
 
     async def collect(self, stories_urls: list[str] = HACKERNEWS_STORIES_URLS) -> list[dict]:
         if isinstance(stories_urls, str):
@@ -741,13 +752,14 @@ class HackerNewsCollector(APICollectorBase):
         ids = await asyncio.gather(*[_fetch_json(self.session, ids_url) for ids_url in stories_urls])
         ids = set(chain(*ids))
         stories = await asyncio.gather(*[_fetch_json(self.session, hackernews_story_metadata(id)) for id in ids])
-        stories = [_build_hackernews_item(story, BLOG) for story in stories if story and not excluded_url(story.get('url'))]
+        stories = [_build_hackernews_item(story, BLOG, kind_options=self.kind_options) for story in stories if story and not excluded_url(story.get('url'))]
         return _return_collected(HACKERNEWS, stories)
 
 
 class SECFilingCollector(APICollectorBase):
-    def __init__(self, batch_size: int):
+    def __init__(self, batch_size: int, *, kind_options=None):
         super().__init__(batch_size)
+        self.kind_options = kind_options or {}
 
     async def _download_zip(self, url: str) -> str:
         async with self.session.get(url) as resp:
@@ -802,7 +814,7 @@ class SECFilingCollector(APICollectorBase):
         item = cleanup_item(item, preserve_kind_context=True)
         apply_kind_decision(
             item,
-            context=KindContext(origin="sec_edgar", feed_url=feed_url, rss_tags=tuple(tags)),
+            context=KindContext(origin="sec_edgar", feed_url=feed_url, rss_tags=tuple(tags), **getattr(self,"kind_options",{})),
         )
         return item
 

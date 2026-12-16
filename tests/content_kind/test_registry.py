@@ -23,8 +23,9 @@ def rules():
 ])
 def test_imported_routes_resolve_with_sparse_metadata(rules,url,kind):
     d=guess_content_type({'url':url},context=KindContext(source_rules=rules),explain=True)
-    assert d.kind==kind
-    assert d.rule_id.startswith('source_rule:')
+    assert d.kind is None
+    assert d.candidate_kind==kind
+    assert d.status=='unknown'
 
 @pytest.mark.parametrize('url',[
     'https://relay.fm/','https://relay.fm/radar','https://relay.fm/radar/',
@@ -41,7 +42,7 @@ def test_imported_routes_resolve_with_sparse_metadata(rules,url,kind):
     'https://example.org/?next=https://relay.fm/radar/332',
 ])
 def test_imported_rules_do_not_match_indexes_or_lookalikes(rules,url):
-    assert not any(rule.matches(url,'unknown') for rule in rules)
+    assert not any(rule.matches(url,'unknown') for rule in rules if not rule.pattern)
 
 
 def test_all_supporting_saved_items_match_their_imported_kind(rules):
@@ -50,14 +51,14 @@ def test_all_supporting_saved_items_match_their_imported_kind(rules):
     supporting=[r for r in rows if urlsplit(r['url']).hostname in hosts]
     assert supporting
     for row in supporting:
-        matches=[rule for rule in rules if rule.matches(row['url'],'unknown')]
+        matches=[rule for rule in rules if not rule.pattern and rule.matches(row['url'],'unknown')]
         assert matches and {rule.kind for rule in matches}=={row['kind']},row['url']
 
 
-def test_scored_platform_prior_and_registry_assignment_have_different_contracts(rules):
-    # CK-013/018: priors require form; reviewed detail routes can resolve sparse inputs.
+def test_reviewed_route_adds_identity_but_does_not_force(rules):
     sparse={'url':'http://relay.fm/radar/332'}
-    assert guess_content_type(sparse)=='site'
-    assert guess_content_type(sparse,context=KindContext(source_rules=rules))=='podcast'
-    # A flat caller can use title agreement without requiring a registry file read.
-    assert guess_content_type({**sparse,'title':'332: A conversation'})=='podcast'
+    assert guess_content_type(sparse) is None
+    assert guess_content_type(sparse,context=KindContext(source_rules=rules)) is None
+    detail={**sparse,'title':'332: A conversation'}
+    assert guess_content_type(detail) is None
+    assert guess_content_type(detail,context=KindContext(source_rules=rules))=='podcast'

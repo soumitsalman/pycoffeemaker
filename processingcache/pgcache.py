@@ -252,6 +252,10 @@ def merge(group: list[dict[str, Any]]):
         raise ValueError("Group must be a list of dictionaries")
     pack = {}    
     [pack.update({k: v for k, v in fields.items() if v}) for fields in group if fields]
+    # CK-020-STORAGE: retain explicit unresolved kind when no state has resolved it.
+    # Other states may already contain a known kind; null must not erase that result.
+    if "kind" not in pack and any(fields and "kind" in fields for fields in group):
+        pack["kind"] = None
     return pack
 
 def deserialize_data_rows(rows: list[bytes]):

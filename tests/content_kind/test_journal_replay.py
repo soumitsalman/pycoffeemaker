@@ -27,8 +27,8 @@ def test_durable_snapshot_and_archived_replay(tmp_path):
     e['decision']['kind'] = 'site'
     journal.close()
     record, = rows(tmp_path, 'records')
-    assert record['decision']['kind'] == 'procurement_notice'
-    assert record['decision']['details']['subtype_tags'] == ['rfq']
+    assert record['decision']['kind'] is None  # CK-020: request form without independent identity abstains.
+    assert not record['decision']['details'].get('subtype_tags')  # Subtypes are deferred.
     result, = list(replay(tmp_path))
     assert result['status'] == 'replayed', result
     assert not result['kind_changed']
@@ -129,11 +129,12 @@ def test_evaluation_does_not_reward_abstaining_everywhere():
                  'input': {'bean': {'title': 'Request for Information', 'content': 'Submit responses.'}}}]
     result = evaluate(fixtures, predictions={'a': {'kind': 'site'}})
     assert result['specific_kind_coverage'] == 0
-    assert result['kind_metrics']['procurement_notice']['recall'] == 0
-    assert result['kind_metrics']['procurement_notice']['precision'] is None
+    assert result['kind_metrics']['procurement']['recall'] == 0
+    assert result['kind_metrics']['procurement']['precision'] is None
     result = evaluate(fixtures)
-    assert result['correct_kind'] == 1
-    assert result['subtype_metrics']['rfi']['correct'] == 1
+    assert result['correct_kind'] == 0
+    assert result['unknown_rate'] == 1
+    assert result['subtype_metrics']['rfi']['correct'] == 0
 
 
 def test_collector_records_excluded_and_scraped_events(tmp_path, monkeypatch):

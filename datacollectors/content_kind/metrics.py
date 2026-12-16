@@ -14,7 +14,7 @@ def wilson(successes, count, z=1.96):
 def label_metrics(counts, *, recall_intervals=False):
     """CK-015: identical label precision/recall arithmetic across both tools."""
     result = {}
-    for key, c in sorted(counts.items()):
+    for key, c in sorted(counts.items(), key=lambda item: str(item[0])):
         item = dict(c)
         item.update(precision=c['correct']/c['assigned'] if c['assigned'] else None,
                     recall=c['correct']/c['expected'] if c['expected'] else None,
@@ -23,3 +23,9 @@ def label_metrics(counts, *, recall_intervals=False):
             item['recall_interval_95'] = wilson(c['correct'],c['expected'])
         result[key] = item
     return result
+
+# CK-015: historical evaluation labels, not runtime kind constants.
+LEGACY_LABELS = {'contract': 'procurement', 'procurement_notice': 'procurement', 'earnings_report': 'financial_report', 'press_release': 'announcement', 'official_statement': 'announcement', 'enforcement_action': 'legal_case', 'legislative_bill': 'legislation_and_regulation', 'legislative_proposal': 'legislation_and_regulation', 'enacted_law': 'legislation_and_regulation', 'regulation': 'legislation_and_regulation', 'rulemaking_notice': 'legislation_and_regulation', 'court_opinion': 'legal_case', 'lawsuit': 'legal_case', 'budget_document': 'government_report', 'legislative_record': 'legislation_and_regulation', 'hearing': 'legislation_and_regulation', 'research_paper': 'research', 'whitepaper': 'research', 'technical_documentation': 'documentation', 'product': 'offering', 'service': 'offering', 'software': 'repository', 'reference': 'documentation', 'code': 'repository', 'dataset': 'repository'}
+
+def canonical_label(value):
+    return LEGACY_LABELS.get(value, value)

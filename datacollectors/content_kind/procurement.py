@@ -1,4 +1,4 @@
-# CK-011/CK-017-PROCUREMENT_NOTICE: issued request identity and subtype evidence.
+# CK-011/CK-017-PROCUREMENT: issued request identity and subtype evidence.
 """Procurement document evidence, independent of topic/relevance and deadlines."""
 from dataclasses import dataclass
 import re

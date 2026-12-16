@@ -12,18 +12,19 @@ from datacollectors.content_kind.procurement import SUBTYPE_TAGS
 from datacollectors.content_kind.models import restore_context
 
 
-from datacollectors.content_kind.metrics import label_metrics
+from datacollectors.content_kind.metrics import label_metrics, canonical_label
 
 
 def evaluate(fixtures, *, predictions=None, split=None):
+    # CK-020-QUALITY: None is abstention; report accepted/site precision separately.
     confusion, classes, tags = Counter(), {}, {}
     source_counts = Counter()
-    total = specific = correct = missing = 0
+    total = specific = correct = missing = accepted = accepted_correct = forced = known_sites = known_sites_correct = 0
     disagreements = []
     for fixture in fixtures:
         if split and fixture.get('split') != split: continue
         ident = fixture['fixture_id']
-        expected = fixture['expected_kind']
+        expected = canonical_label(fixture['expected_kind'])
         if predictions is not None and ident not in predictions:
             missing += 1
             continue
@@ -36,7 +37,12 @@ def evaluate(fixtures, *, predictions=None, split=None):
             prediction = predictions[ident]
             actual, actual_tags = prediction['kind'], set(prediction.get('subtype_tags', ()))
         expected_tags = set(fixture.get('expected_subtype_tags', ()))
-        total += 1; correct += expected == actual; specific += actual != 'site'
+        accepted += actual is not None
+        accepted_correct += actual is not None and actual == expected
+        known_sites += actual == 'site'
+        known_sites_correct += actual == expected == 'site'
+        forced += predictions is None and bean.get('_kind_decision') is not None and bean['_kind_decision'].status == 'forced'
+        total += 1; correct += expected == actual; specific += actual not in {None, 'site'}
         confusion[(expected, actual)] += 1
         source_counts[fixture.get('label_source', 'unspecified')] += 1
         for kind in {expected, actual}:
@@ -52,9 +58,13 @@ def evaluate(fixtures, *, predictions=None, split=None):
         if actual != expected or actual_tags != expected_tags:
             disagreements.append({'fixture_id': ident, 'expected_kind': expected, 'actual_kind': actual,
                                   'expected_tags': sorted(expected_tags), 'actual_tags': sorted(actual_tags)})
-    return {'count': total, 'missing_prediction_count': missing, 'correct_kind': correct, 'specific_kind_coverage': specific/total if total else None,
+    return {'count': total,
+            'accepted_precision': accepted_correct/accepted if accepted else None,
+            'known_site_precision': known_sites_correct/known_sites if known_sites else None,
+            'unknown_rate': (total-accepted)/total if total else 0,
+            'force_rate': forced/total if total else 0, 'missing_prediction_count': missing, 'correct_kind': correct, 'specific_kind_coverage': specific/total if total else None,
             'kind_metrics': label_metrics(classes, recall_intervals=True), 'subtype_metrics': label_metrics(tags, recall_intervals=True),
-            'confusion': [{'expected': a, 'actual': b, 'count': n} for (a,b), n in sorted(confusion.items())],
+            'confusion': [{'expected': a, 'actual': b, 'count': n} for (a,b), n in sorted(confusion.items(), key=lambda item: str(item[0]))],
             'label_sources': dict(source_counts), 'disagreements': disagreements,
             'production_precision_established': False}
 

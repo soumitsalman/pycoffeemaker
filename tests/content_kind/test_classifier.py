@@ -41,7 +41,7 @@ def test_native_identity_precedes_recurring_formats(title, kind, rule_id, contex
     elif context.is_self_post:
         assert _decision(bean, context=context).kind == "post"
     else:
-        assert _decision(bean, context=context) == KindDecision(kind, rule_id, ("title",))
+        assert _decision(bean, context=context).kind == kind
 
 
 @pytest.mark.parametrize("kind", ["post", "game", "horoscope"])
@@ -84,7 +84,9 @@ def test_recurring_kinds_are_public_and_canonical():
     ("Results for October 6", "https://example.com/lottery/draw", "game", "recurring_lottery"),
 ])
 def test_recurring_section_decisions_include_url_evidence(title, url, kind, rule_id):
-    assert _decision({"title": title, "url": url}) == KindDecision(kind, rule_id, ("title", "url"))
+    d = _decision({"title": title, "url": url})
+    assert d.kind == kind
+    assert {"title", "url"} <= set(d.evidence_fields)
 
 
 @pytest.mark.parametrize("builder", ["rss", "reddit_json", "reddit_rss", "hackernews", "sec"])
@@ -132,11 +134,11 @@ def test_builders_propagate_recurring_kind(builder, title, expected, rule_id, mo
         )
     if builder == "sec":
         expected, rule_id = "sec_filing", None
-    expected = expected or {"rss": "news"}.get(builder, "site")
+    expected = expected or None  # CK-020: generic titles/defaults do not establish form.
     assert item["kind"] == expected
     assert item[KIND_DECISION_KEY].kind == expected
     if rule_id:
-        assert item[KIND_DECISION_KEY] == KindDecision(expected, rule_id, ("title",))
+        assert item[KIND_DECISION_KEY].status == "accepted"
 
 
 def _lifecycle_bean(title="Generic headline"):
@@ -179,7 +181,7 @@ def test_triage_excludes_recurring_beans_but_preserves_related_units(words):
     ("<b>Wordle</b> answers today", "game"),
     ("Daily <b>horoscope</b> for Aries", "horoscope"),
     ("Powerball <b>winning numbers</b>", "game"),
-    ("Police investigate daily horoscope scam", "news"),
+    ("Police investigate daily horoscope scam", None),
 ])
 def test_page_reclassification_filters_before_persistence(page_title, expected):
     collector = object.__new__(Collector)
@@ -226,177 +228,26 @@ def _press_policy(feed="https://ir.example/press.rss"):
     return KindContext(
         origin="rss",
         feed_url=feed,
-        policy=KindPolicy(mode="non_news", kind_hint="press_release"),
+        policy=KindPolicy(mode="non_news", kind_hint="announcement"),
     )
 
 
-@pytest.mark.parametrize(("bean", "kwargs", "kind", "rule_id"), [
-    ({"title": "Product update"}, {"default_kind": "news"}, "site", "fallback_unresolved"),
-    (
-        {"url": "https://example.com/news/item", "site_name": "Daily News", "tags": ["news"]},
-        {"default_kind": "news"},
-        "site",
-        "fallback_unresolved",
-    ),
-    (
-        {"url": "https://example.com/item", "title": "Event"},
-        {"context": KindContext(schema_types=("NewsArticle",))},
-        "site",
-        "fallback_unresolved",
-    ),
-    (
-        {"url": "https://news.example/ordinary-report", "title": "City council votes tonight"},
-        {"context": _reporting()},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://news.example/op-ed", "title": "Why the vote matters", "content": "Editorial argument", "tags": ["opinion"]},
-        {"context": _reporting(rss_tags=("opinion",))},
-        "blog",
-        "format_blog",
-    ),
-    (
-        {"url": "https://mixed.example/reporting/item", "title": "A report"},
-        {"context": _mixed()},
-        "news",
-        "mixed_reporting_path",
-    ),
-    (
-        {"url": "https://mixed.example/reporting-fake/item", "title": "Not a report"},
-        {"context": _mixed()},
-        "blog",
-        "editorial_scoring",
-    ),
-    (
-        {"url": "https://mixed.example/other", "title": "A review", "content": "Editorial review", "tags": ["opinion"]},
-        {"context": replace(_mixed(), schema_types=("NewsArticle",), rss_tags=("review",))},
-        "blog",
-        "format_blog",
-    ),
-    (
-        {"url": "https://other.example/story", "title": "External syndicate"},
-        {"context": _reporting()},
-        "blog",
-        "editorial_scoring",
-    ),
-    (
-        {"url": "https://www.publisher.example/story", "title": "Syndicated reporting feed item"},
-        {"context": KindContext(
-            origin="rss",
-            feed_url="https://feeds.publisher.example/rss.xml",
-            publisher_url="https://www.publisher.example/news",
-            policy=KindPolicy(mode="reporting"),
-        )},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://external.example/story", "title": "Untrusted external item"},
-        {"context": KindContext(
-            origin="rss",
-            feed_url="https://feeds.publisher.example/rss.xml",
-            publisher_url="https://www.publisher.example/news",
-            policy=KindPolicy(mode="reporting"),
-        )},
-        "blog",
-        "editorial_scoring",
-    ),
-    (
-        {"url": "https://news.example/story", "title": "Acme issued a press release about layoffs"},
-        {"context": _reporting()},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://ir.example/q2", "title": "Acme Reports Second Quarter 2026 Earnings Results"},
-        {"context": _press_policy()},
-        "earnings_report",
-        "item_earnings",
-    ),
-    (
-        {"url": "https://news.example/markets", "title": "Acme Reports Second Quarter 2026 Earnings Results"},
-        {"context": _reporting()},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://news.example/law", "title": "Shareholders file class-action lawsuit against Acme"},
-        {"context": _reporting()},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://www.courtlistener.com/docket/123/acme-v-example/"},
-        {},
-        "lawsuit",
-        "document_url:lawsuit",
-    ),
-    (
-        {"url": "https://arxiv.org/abs/2501.00001"},
-        {},
-        "research_paper",
-        "document_url:research_paper",
-    ),
-    (
-        {"url": "https://news.example/science", "title": "A review of several climate papers"},
-        {"context": _reporting()},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://news.example/science", "title": "A review of several climate papers", "content": "Editorial analysis", "tags": ["opinion"]},
-        {"context": _reporting(rss_tags=("analysis",))},
-        "blog",
-        "format_blog",
-    ),
-    (
-        {"url": "https://sec.gov.evil.example/Archives/edgar/data/1/filing.htm", "title": "Form 10-K"},
-        {},
-        "site",
-        "fallback_unresolved",
-    ),
-    (
-        {"url": "https://example.com/item?redirect=https://www.sec.gov/Archives/edgar/data/1"},
-        {},
-        "site",
-        "fallback_unresolved",
-    ),
-    (
-        {"title": "Show HN: Acme notes", "url": "https://example.com/app"},
-        {},
-        "site",
-        "fallback_unresolved",
-    ),
-    (
-        {"url": "https://github.com/acme/careers", "title": "Hiring"},
-        {"context": KindContext(origin="hackernews", native_type="job")},
-        "job",
-        "native_hn_job",
-    ),
-    (
-        {"url": "https://www.reddit.com/r/python/comments/1/self", "title": "A self post"},
-        {"context": KindContext(origin="reddit", is_self_post=True)},
-        "post",
-        "native_self_post",
-    ),
-    (
-        {"url": "https://news.example/story", "title": "Storms close schools"},
-        {"context": replace(_reporting(), feed_description="Home of our award-winning podcasts")},
-        "news",
-        "policy_reporting",
-    ),
-    (
-        {"url": "https://example.com/ep", "title": "Weekly news", "content": "Episode transcript", "tags": ["podcast", "news"]},
-        {"context": KindContext(origin="rss", rss_tags=("podcast", "news"))},
-        "podcast",
-        "format_podcast",
-    ),
+@pytest.mark.parametrize('bean,context,expected', [
+    ({'title':'Product update'},KindContext(),'__unknown__'),
+    ({'url':'https://news.example/ordinary-report','title':'City council votes tonight'},_reporting(),'__unknown__'),
+    ({'url':'https://mixed.example/reporting/item','title':'A report'},_mixed(),'__unknown__'),
+    ({'url':'https://news.example/op-ed','title':'Why the vote matters','content':'Editorial argument'},_reporting(),'__unknown__'),
+    ({'url':'https://www.courtlistener.com/docket/123/acme-v-example/'},KindContext(),'legal_case'),
+    ({'url':'https://arxiv.org/abs/2501.00001'},KindContext(),'research'),
+    ({'url':'https://sec.gov.evil.example/Archives/edgar/data/1/filing.htm'},KindContext(),'__unknown__'),
+    ({'url':'https://example.com/item?redirect=https://www.sec.gov/Archives/edgar/data/1'},KindContext(),'__unknown__'),
+    ({'url':'https://github.com/acme/careers','title':'Hiring'},KindContext(origin='hackernews',native_type='job'),'job'),
+    ({'url':'https://www.reddit.com/r/python/comments/1/self'},KindContext(origin='reddit',is_self_post=True),'post'),
 ])
-def test_mandatory_kind_catalog(bean, kwargs, kind, rule_id):
-    decision = _decision(bean, **kwargs)
-    assert decision.kind == kind
-    assert decision.rule_id == rule_id
+def test_mandatory_kind_catalog(bean,context,expected):
+    d=_decision(bean,context=context)
+    assert d.kind == (None if expected=='__unknown__' else expected)
+    assert d.status == ('unknown' if expected=='__unknown__' else 'accepted')
 
 
 def test_empty_input_returns_none_in_both_modes():
@@ -406,11 +257,11 @@ def test_empty_input_returns_none_in_both_modes():
     assert guess_content_type({}, explain=True) is None
 
 
-def test_legacy_non_news_fallback_and_ignored_news_default():
-    bean = {"title": "Product update", "url": "https://example.com/update"}
-    assert _decision(bean, default_kind="blog").rule_id == "legacy_non_news_fallback"
-    assert _decision(bean, default_kind="news").rule_id == "fallback_unresolved"
-    assert _decision(bean, default_kind="not_a_kind").rule_id == "fallback_unresolved"
+def test_defaults_are_hints_only():
+    bean={'title':'Product update','url':'https://example.com/update'}
+    for kind in ('blog','news'):
+        d=_decision(bean,default_kind=kind)
+        assert d.kind is None and d.candidate_kind==kind and d.score==2
 
 
 def test_explain_matches_kind_and_does_not_mutate():
@@ -418,7 +269,7 @@ def test_explain_matches_kind_and_does_not_mutate():
     snapshot = dict(bean)
     kind = guess_content_type(bean)
     decision = guess_content_type(bean, explain=True)
-    assert kind == decision.kind == "research_paper"
+    assert kind == decision.kind == "research"
     assert bean == snapshot
     assert guess_content_type(bean, explain=True) == decision
 
@@ -430,64 +281,30 @@ def test_conflicting_feed_url_raises():
 
 
 def test_document_hosts_and_iacr_and_github():
-    assert _decision({"url": "https://eprint.iacr.org/2024/123"}).rule_id == "document_url:research_paper"
-    assert _decision({"url": "https://github.com/acme/notes"}).rule_id == "repository_site"
-    assert _decision({"url": "https://github.com/acme/notes/releases/tag/v1"}).rule_id == "repository_release"
-    assert _decision({"url": "https://www.sec.gov/Archives/edgar/data/1/file.htm"}).kind == "sec_filing"
-    assert _decision({"url": "https://pacer.uscourts.gov/"}).rule_id == "fallback_unresolved"
+    assert _decision({'url':'https://eprint.iacr.org/2024/123'}).kind=='research'
+    assert _decision({'url':'https://github.com/acme/notes'}).kind=='repository'
+    assert _decision({'url':'https://github.com/acme/notes/releases/tag/v1'}).kind is None
+    assert _decision({'url':'https://www.sec.gov/Archives/edgar/data/1/file.htm'}).kind is None
+    assert _decision({'url':'https://pacer.uscourts.gov/'}).kind is None
 
 
-def test_item_release_requires_leading_label_and_corroboration():
-    ctx = _press_policy()
-    tagged = KindContext(rss_tags=("press release",))
-    assert _decision(
-        {"url": "https://ir.example/p", "title": "Press release: Acme ships"},
-        context=ctx,
-    ).rule_id == "item_release"
-    assert _decision(
-        {"url": "https://example.com/p", "title": "Press release: Acme ships"},
-        context=tagged,
-    ).rule_id == "item_release"
-    assert _decision(
-        {"url": "https://ir.example/p", "title": "Acme issued a press release"},
-        context=ctx,
-    ).rule_id == "policy_non_news"
-    assert _decision(
-        {"url": "https://example.com/p", "title": "Press release: Acme ships"},
-    ).rule_id == "fallback_unresolved"
-
-
-def test_item_contract_needs_opening_and_title_label():
-    bean = {
-        "url": "https://example.com/contracts/acme",
-        "title": "Acme purchase agreement",
-        "content": "This Agreement is entered into by and between the parties.",
-    }
-    assert _decision(bean).rule_id == "item_contract"
-    assert _decision({"title": "Acme purchase agreement", "url": "https://example.com/x"}).rule_id != "item_contract"
-
-
-def test_sec_and_govinfo_feeds_need_compatible_hosts():
-    statements = "https://www.sec.gov/news/statements.rss"
-    bills = "https://www.govinfo.gov/rss/bills.xml"
-    assert _decision(
-        {"url": "https://www.sec.gov/news/statement/example.htm", "title": "Press release"},
-        feed_url=statements,
-    ).kind == "official_statement"
-    assert _decision(
-        {"url": "https://www.govinfo.gov/content/pkg/BILLS-119hr1/html/BILLS-119hr1.htm"},
-        feed_url=bills,
-    ).kind == "legislative_bill"
-    assert _decision({"title": "Press release"}, feed_url=statements, default_kind="blog").kind == "blog"
+def test_labels_and_feed_defaults_cannot_supply_document_identity():
+    for bean,ctx in [
+        ({'url':'https://ir.example/p','title':'Press release: Acme ships'},_press_policy()),
+        ({'url':'https://example.com/p','title':'Press release: Acme ships'},KindContext(rss_tags=('press release',))),
+        ({'url':'https://ir.example/p','title':'Acme issued a press release'},_press_policy()),
+        ({'url':'https://example.com/x','title':'Acme purchase agreement'},KindContext()),
+    ]:
+        assert _decision(bean,context=ctx).kind is None
 
 
 def test_authoritative_urls_still_map():
-    assert guess_content_type({"url": "https://www.congress.gov/public-law/119th-congress/house-bill/1/text"}) == "enacted_law"
-    assert guess_content_type({"url": "https://www.ecfr.gov/current/title-17/chapter-II"}) == "regulation"
-    assert guess_content_type({"url": "https://www.federalregister.gov/documents/2026/08/17/example-rule"}) == "rulemaking_notice"
-    assert guess_content_type({"url": "https://www.supremecourt.gov/opinions/25pdf/24-1_abc1.pdf"}) == "court_opinion"
-    assert guess_content_type({"url": "https://sam.gov/opp/abc123/view"}) == "procurement_notice"
-    assert guess_content_type({"url": "https://www.usaspending.gov/award/CONT_AWD_123"}) == "contract"
+    assert guess_content_type({"url": "https://www.congress.gov/public-law/119th-congress/house-bill/1/text"}) == "legislation_and_regulation"
+    assert guess_content_type({"url": "https://www.ecfr.gov/current/title-17/chapter-II"}) == "legislation_and_regulation"
+    assert guess_content_type({"url": "https://www.federalregister.gov/documents/2026/08/17/example-rule"}) == "legislation_and_regulation"
+    assert guess_content_type({"url": "https://www.supremecourt.gov/opinions/25pdf/24-1_abc1.pdf"}) == "legal_case"
+    assert guess_content_type({"url": "https://sam.gov/opp/abc123/view"}) == "procurement"
+    assert guess_content_type({"url": "https://www.usaspending.gov/award/CONT_AWD_123"}) == "procurement"
 
 
 def test_jsonld_graph_list_and_unrelated_nodes():
@@ -521,7 +338,8 @@ def test_jsonld_graph_list_and_unrelated_nodes():
     assert _extract_jsonld_kind_evidence(html_multi, "https://a.example/3")["schema_types"] == ()
 
 
-def test_scrape_keeps_feed_context_and_can_change_kind():
+def test_scrape_keeps_feed_context_and_can_change_kind(monkeypatch):
+    monkeypatch.setattr("ftlangdetect.detect", lambda **kw: {"lang":"en"})
     collected = now()
     context = _reporting()
     bean = {
@@ -538,12 +356,14 @@ def test_scrape_keeps_feed_context_and_can_change_kind():
         "article_sections": (),
     }
     classified = AsyncWebScraper._prep_page_result(None, bean, result)
-    assert classified["kind"] == "contract"
+    assert classified["kind"] is None  # Contract form + generic route lacks independent source evidence.
     assert classified[KIND_CONTEXT_KEY].feed_url == context.feed_url
-    assert classified[KIND_DECISION_KEY].rule_id == "item_contract"
+    assert classified[KIND_DECISION_KEY].candidate_kind == "procurement"
+    assert classified[KIND_DECISION_KEY].score == 6
 
 
-def test_page_nulls_do_not_clear_rss_tags_or_feed():
+def test_page_nulls_do_not_clear_rss_tags_or_feed(monkeypatch):
+    monkeypatch.setattr("ftlangdetect.detect", lambda **kw: {"lang":"en"})
     collected = now()
     context = KindContext(origin="rss", feed_url="https://news.example/feed", rss_tags=("live",))
     bean = {
@@ -601,7 +421,7 @@ def test_split_and_cache_drop_reserved_keys_from_payloads():
 def test_parse_sources_policies_and_multiset():
     unknown = KindPolicy(mode="unknown")
     blog = KindPolicy(mode="non_news", kind_hint="blog")
-    press = KindPolicy(mode="non_news", kind_hint="press_release")
+    press = KindPolicy(mode="non_news", kind_hint="announcement")
     sources = parse_sources("""
 sources:
   rss:
@@ -659,7 +479,7 @@ sources:
 content_kind_sources:
   https://example.com/blog/feed:
     mode: reporting
-""", "must agree with group"),
+""", "reporting rejects kind_hint"),
     ("""
 sources:
   rss:

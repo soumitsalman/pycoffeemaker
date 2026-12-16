@@ -264,10 +264,10 @@ def _analyzer_cls_cache():
 @pytest.mark.integration
 @pytest.mark.orch_embedder
 def test_embedder_orch():
-    from workers.analyzerorch import Embedder
+    from workers.classificationworker import ClassificationWorker
 
     cache = _analyzer_test_cache()
-    orch = Embedder(
+    orch = ClassificationWorker(
         cache=cache,
         model_path=os.getenv(
             "EMBEDDER_PATH", "vllm://avsolatorio/GIST-small-Embedding-v0"

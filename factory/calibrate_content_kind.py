@@ -17,7 +17,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import tldextract
 from datacollectors.content_kind import guess_content_type, KindContext
 from datacollectors.content_kind import scoring
-from datacollectors.content_kind.metrics import wilson, label_metrics
+from datacollectors.content_kind.metrics import wilson, label_metrics, canonical_label
 from datacollectors.content_kind.models import DEFAULT_CONFIG
 from dataclasses import replace
 from datacollectors.content_kind.journal import classifier_sources
@@ -28,7 +28,7 @@ FIELDS=('url','title','content','summary','tags','author','created','site_name',
 def metrics(rows, predictions):
     confusion=Counter((r['expected'],predictions[r['id']]) for r in rows)
     n=len(rows); correct=sum(v for (a,b),v in confusion.items() if a==b)
-    labels=sorted({r['expected'] for r in rows}|{predictions[r['id']] for r in rows})
+    labels=sorted({r['expected'] for r in rows}|{predictions[r['id']] for r in rows}, key=str)
     classes={}
     for k in labels:
         expected=sum(v for (a,b),v in confusion.items() if a==k)
@@ -36,13 +36,15 @@ def metrics(rows, predictions):
         tp=confusion[k,k]
         classes[k]={'expected':expected,'assigned':assigned,'correct':tp}
     classes=label_metrics(classes)
-    assigned=sum(v for (a,b),v in confusion.items() if b!='site')
-    tp=sum(v for (a,b),v in confusion.items() if a==b and b!='site')
+    assigned=sum(v for (a,b),v in confusion.items() if b not in {None,'site'})
+    tp=sum(v for (a,b),v in confusion.items() if a==b and b not in {None,'site'})
     return {'count':n,'accuracy':correct/n if n else None,
             'specific_precision':tp/assigned if assigned else None,
             'specific_precision_interval_95':wilson(tp,assigned),
+            'unknown_rate':sum(v for (a,b),v in confusion.items() if b is None)/n if n else 0,
+            'known_site_precision':confusion['site','site']/sum(v for (a,b),v in confusion.items() if b=='site') if any(b=='site' for a,b in confusion) else None,
             'specific_coverage':assigned/n if n else 0,'specific_assigned':assigned,
-            'kind_metrics':classes,'confusion':[{'expected':a,'actual':b,'count':v} for (a,b),v in sorted(confusion.items())]}
+            'kind_metrics':classes,'confusion':[{'expected':a,'actual':b,'count':v} for (a,b),v in sorted(confusion.items(), key=lambda item: str(item[0]))]}
 
 
 def decision_notes(report):
@@ -53,14 +55,14 @@ def decision_notes(report):
     precision=test['baseline']['specific_precision']
     precision_text='not estimable' if precision is None else f'{precision:.2%}'
     return ['','## Calibration decision','',
-            'Retain the current runtime thresholds. The selected candidate improves training accuracy by '
-            +gain+', '
-            +'but provides no validation/test improvement in this run. Threshold changes do not address the dominant errors.',
-            'The publisher test split has '+str(test['rows'])+' rows across '+str(test['publisher_groups'])
-            +' publisher groups. Its baseline specific-kind precision is '+precision_text
-            +'; the full-corpus point estimate must not conceal that domain sensitivity.',
-            'Priorities: recover original collection context; review news-versus-issuer-release and song-versus-essay disagreements; '
-            +'then address reference/technical and primary-media recall with adjudicated examples. Keep missing classes and unsupported subtype precision unestimated.']
+            'Keep runtime thresholds unchanged pending independently adjudicated operational evaluation. '
+            +'The selected candidate changes training accuracy by '+gain+'.',
+            'Publisher test baseline specific-kind precision: '+precision_text+' across '+str(test['rows'])
+            +' rows and '+str(test['publisher_groups'])+' publisher groups. '
+            +'Inspect validation/test candidate metrics before making any promotion decision.',
+            'The saved corpus informed prior heuristics and lacks original collection context. '
+            +'Its label agreement does not establish production precision.']
+
 
 
 def main():
@@ -77,21 +79,20 @@ def main():
         domain=extract(host).top_domain_under_public_suffix or host
         bucket=int(sha256(domain.encode()).hexdigest()[:8],16)%100
         row={'id':i,'input_hash':digest,'publisher_group':domain,'split':'train' if bucket<60 else 'validation' if bucket<80 else 'test',
-             'expected':item['kind'],'rationale':item.get('kind_rationale'),'bean':bean}
+             'expected':canonical_label(item['kind']),'rationale':item.get('kind_rationale'),'bean':bean}
         raw.append(row);byhash[digest].append(row);byurl[bean.get('url')].add(item['kind'])
     conflicts={h for h,group in byhash.items() if len({r['expected'] for r in group})>1}
     rows=[group[0] for h,group in byhash.items() if h not in conflicts]
     splits={k:[r for r in rows if r['split']==k] for k in ('train','validation','test')}
-    originals={key:getattr(DEFAULT_CONFIG,key) for key in ('editorial_threshold','subtype_threshold','subtype_margin')}
+    originals={key:getattr(DEFAULT_CONFIG,key) for key in ('min_score','min_margin')}
     baseline={};traces={}
     for row in raw:
         d=guess_content_type(row['bean'],context=KindContext(),explain=True)
         baseline[row['id']]=d.kind;traces[row['id']]=asdict(d)
-    # Evaluate editorial thresholds through the real classifier. Specialized
-    # form scores remain fixed; they are separate gated decisions, not probabilities.
+    # CK-020: evaluate acceptance support/margin thresholds; form gates stay fixed.
     grid=[]
-    for family,subtype,margin in itertools.product((3,4,5,6),(3,4,5),(1,2,3)):
-        config={'editorial_threshold':family,'subtype_threshold':subtype,'subtype_margin':margin}
+    for score,margin in itertools.product((7,8,9,10),(2,3,4)):
+        config={'min_score':score,'min_margin':margin}
         candidate_config = replace(DEFAULT_CONFIG, **config)
         predictions={r['id']:guess_content_type(r['bean'],context=KindContext(),config=candidate_config) for r in splits['train']}
         result=metrics(splits['train'],predictions)

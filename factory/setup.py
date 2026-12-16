@@ -30,11 +30,12 @@ def create_classification_embeddings():
     # Sentiment wording is the shared MTEB sentiment prompt
     # ("Classify the sentiment of the given text.").
     def _prompt(instruction: str, text: str) -> str:
-        return f"Instruct: {instruction}\nQuery: {text}"
+        return f"Instruct: {instruction}: {text}"
 
-    topic = "Identify the main and secondary category of the given article based on the title and abstract."
-    sentiment = "Classify the sentiment of the given text."
-    ideology = "Classify the political ideology of the given text."
+    topic = "Match with content of discussion topics"
+    sentiment = "Match with content expressing emotional sentiment"
+    ideology = "Match with content representing political ideology"
+    content_type = "Match with content representing article type"
 
     with create_embedder(os.getenv('EMBEDDER_PATH'), int(os.getenv('EMBEDDER_CONTEXT_LEN') or 512)) as embedder:
         categories = pd.DataFrame(
@@ -61,14 +62,23 @@ def create_classification_embeddings():
         )
         ic(ideologies.sample(n=3))
 
-    return categories, sentiments, ideologies
+        content_types = pd.DataFrame(
+            {
+                ID: [content_type[ID] for content_type in classifications["content_types"]],
+                EMBEDDING: embedder([_prompt(content_type, content_type['description']) for content_type in classifications["content_types"]])
+            }
+        )
+        ic(content_types.sample(n=3))
+
+    return categories, sentiments, ideologies, content_types
 
 def create_classification_files():
     dir_name = os.path.dirname(__file__)
-    categories, sentiments, ideologies = create_classification_embeddings()
+    categories, sentiments, ideologies, content_types = create_classification_embeddings()
     categories.to_parquet(f"{dir_name}/categories.parquet", engine='pyarrow')
     sentiments.to_parquet(f"{dir_name}/sentiments.parquet", engine='pyarrow')
     ideologies.to_parquet(f"{dir_name}/ideologies.parquet", engine='pyarrow')
+    content_types.to_parquet(f"{dir_name}/content_types.parquet", engine='pyarrow')
 
 def create_processing_cache(db_path: str):
     """Seed cache with classification embeddings"""

@@ -512,7 +512,7 @@ def cleanup_item(item: dict, *, preserve_kind_context: bool = False) -> dict:
         item[_kind_models.KIND_CONTEXT_KEY] = replace(context,
             raw_title=context.raw_title or item.get(TITLE),
             raw_site_name=context.raw_site_name or item.get(SITE_NAME),
-            raw_site_description=context.raw_site_description or item.get(DESCRIPTION))
+            raw_description=context.raw_description or item.get("description"))
     for field, value in item.items():
         if isinstance(value, str):
             item[field] = value.replace("\x00", "")

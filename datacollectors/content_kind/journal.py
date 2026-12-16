@@ -24,10 +24,10 @@ from uuid import uuid4
 EVENTS_KEY = '_kind_events'
 LAST_EVENT_KEY = '_kind_last_event'
 SCHEMA_VERSION = 1
-CLASSIFIER_VERSION = 'content-kind-v3'
+CLASSIFIER_VERSION = 'content-kind-v4'
 log = logging.getLogger('collectorworker')
 _SECRET = {'token', 'access_token', 'api_key', 'apikey', 'key', 'signature', 'sig', 'password', 'secret', 'authorization'}
-INPUT_FIELDS = ('url', 'title', 'content', 'summary', 'tags', 'author', 'created', 'site_name', 'description')
+INPUT_FIELDS = ('url', 'title', 'content', 'summary', 'tags', 'author', 'created', 'site_name', 'description', 'base_url', 'domain_name', 'rss_feed')
 
 
 def canonical(value):
@@ -90,6 +90,14 @@ def make_event(bean, context, decision, *, default_kind=None, feed_url=None, pre
     inputs, redacted = sanitize(jsonable(inputs))
     result, _ = sanitize(jsonable(decision))
     event_id = str(uuid4())
+    # CK-020: business field aliases resolve to the actual preserved source observations.
+    observed=inputs['bean']; ctx=inputs['context']
+    values={
+        'title':ctx.get('raw_title') or observed.get('title'),
+        'site_name':ctx.get('raw_site_name') or observed.get('site_name') or ctx.get('feed_title'),
+        'description':ctx.get('raw_description') or observed.get('description') or ctx.get('feed_description'),
+        'rss_feed':ctx.get('feed_url') if ctx.get('origin') in {'rss','govinfo'} else observed.get('rss_feed'),
+    }
     return {'schema_version': SCHEMA_VERSION, 'event_id': event_id,
             'observed_at': datetime.now(timezone.utc).isoformat(),
             'stage': 'post_scrape' if context.extraction_status != 'unknown' else 'initial',
@@ -98,7 +106,7 @@ def make_event(bean, context, decision, *, default_kind=None, feed_url=None, pre
             'input_hash': digest(inputs), 'classifier_version': CLASSIFIER_VERSION,
             'extractor_version': 'kind-extractor-v2', 'decision': result,
             'procurement_candidate': bool(re.search(r'\b(?:rfp|rfq|rfi|request for (?:proposals?|quotations?|qualifications?|information))\b', str(inputs['bean'].get('title', '')), re.I)),
-            'matches': [{'field': name, 'value': str(inputs['bean'].get(name, inputs['context'].get(name, result.get('details', {}).get(name, ''))))[:240]}
+            'matches': [{'field': name, 'value': str(values.get(name, inputs['bean'].get(name, inputs['context'].get(name, result.get('details', {}).get(name, '')))))[:240]}
                         for name in result['evidence_fields']],
             'snapshot': {'inputs': inputs, 'replay_complete': not redacted,
                          'incomplete_reason': 'redacted' if redacted else None}}
@@ -287,7 +295,7 @@ class KindEvidenceJournal:
                     previous_kind = event.pop('previous_kind', None)
                     changed = previous_kind is not None and previous_kind != event['decision']['kind']
                     chosen = int(event['document_key'][:16], 16) / 2**64 < self.sample_rate
-                    if event['decision']['kind'] == 'procurement_notice' or event.get('procurement_candidate'): reason, chosen = 'procurement_candidate', True
+                    if event['decision']['kind'] == 'procurement' or event.get('procurement_candidate'): reason, chosen = 'procurement_candidate', True
                     elif event['decision']['rule_id'] == 'conflicting_evidence': reason, chosen = 'conflict', True
                     elif changed: reason, chosen = 'changed_kind', True
                     if not chosen:

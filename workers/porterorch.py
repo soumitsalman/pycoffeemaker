@@ -17,7 +17,7 @@ from pycupboard.pgcupboard import Cupboard
 from pycupboard.models import Sip, Source, CAFECITO_SOURCE_ID
 from utils import generate_uuid
 from utils.dates import usable_created
-from utils.kinds import BLOG, NEWS, PODCAST, POST, RESEARCH_PAPER, TECHNICAL_DOCUMENTATION, WHITEPAPER
+from utils.kinds import BLOG, NEWS, PODCAST, POST, RESEARCH, DOCUMENTATION
 from .states import *
 from datacollectors.content_kind.procurement import SUBTYPE_TAGS
 from nlp import merge_lists, normalize_tags
@@ -154,7 +154,7 @@ def _fit_tags(tags: list) -> list:
     return fitted
 
 _KEEP_DIGEST_EVENT_TYPE = {
-    POST, BLOG, NEWS, PODCAST, RESEARCH_PAPER, WHITEPAPER, TECHNICAL_DOCUMENTATION,
+    POST, BLOG, NEWS, PODCAST, RESEARCH, DOCUMENTATION,
 }
 class CupboardPorter:
     cache: AsyncStateCacheBase

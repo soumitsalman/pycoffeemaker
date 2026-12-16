@@ -1,8 +1,8 @@
 # Content kind classification
 
-`guess_content_type()` deterministically classifies the primary document, not its topic or discovery mechanism. The stored field is `kind`; unresolved valid inputs return `site`. Empty input returns `None`. `explain=True` returns `KindDecision`, with its rule, tier, reason, matched fields, candidates and procurement details. Guessing performs no file/network I/O.
+`guess_content_type()` deterministically classifies the primary document, not its topic or discovery mechanism. The stored field is `kind`; unresolved valid inputs return `None`; positively identified general pages return `site`. Empty input returns `None`. `explain=True` returns `KindDecision`, with its rule, tier, reason, matched fields, candidates and procurement details. Guessing performs no file/network I/O.
 
-**Scoring revision status:** Implemented as `content-kind-v3` in `datacollectors/content_kind/classifier.py` and `datacollectors/content_kind/scoring.py`. The numeric weights are initial support units, not calibrated probabilities. Source capture, social routes, specialized gates, capped editorial scores and replay evidence are wired into collection. Production precision and deployment remain unverified.
+**Runtime status:** Deterministic collector classification uses the consolidated 23-kind taxonomy and CK-021 ordered identities plus CK-020 scoring gates (`content-kind-v6`). Unknown kind is `None`; analyzer/LLM work and subtype assignment remain deferred. CK-019 is design background; earlier v3 algorithm/calibration sections are historical unless explicitly retained by CK-020. Production precision remains unverified.
 
 ## CK-001 — Authority and maintenance contract
 
@@ -18,57 +18,273 @@ This document is the authoritative specification for all `content_type`/`kind` d
 
 ## CK-002 — Taxonomy
 
-Canonical values remain in `utils/kinds.py`. No RFP/RFQ/RFI kinds are added.
+The 23 canonical values are defined in `utils/kinds.py`. Classify the primary item represented by the page; topic, publisher, route or embedded content alone cannot establish its kind.
 
-| Kind | Meaning |
+| Kind | Scope | Explicit delineation | Context necessary to deconfuse | Future subtype tags |
+|---|---|---|---|---|
+| `site` | Positively identified general pages, indexes and utilities. | Insufficient or conflicting evidence is `kind=None` inside the collector (CK-020). | Main page purpose; distinguish a recognized general page from insufficient or conflicting evidence. | — |
+| `news` | Factual reporting about occurrences or developments. | Reporting about a document remains news. | Attribution, reporting structure and publisher role. | — |
+| `blog` | Opinion, review, analysis, tutorial and authored essays; broad editorial fallback. | Maintained manuals are documentation; factual reporting is news. | Authorial stance, article structure and publication context. | opinion, review, analysis, tutorial |
+| `post` | Individual social, microblog or forum entries. | Profiles, feeds and externally shared destination pages do not qualify. | Native item identity, platform permalink and thread/status structure. | social, forum |
+| `offering` | Commercial product or service detail pages, including application marketing pages. | Repositories/packages are repository; product reviews are blog. | Specifications, pricing, availability, service scope and purchase/contact actions. | product, service |
+| `procurement` | Procurement solicitations, notices, contracts and awards. | Coverage of procurement retains its editorial kind. | Issuing party, request/agreement identity, response instructions or award details. | rfp, rfq, rfi, contract, award |
+| `financial_report` | Financial statements and issuer earnings/results documents. | SEC filings are sec_filing; financial reporting articles are news. | Issuer identity, reporting period and financial statements/results. | financial_statements, earnings |
+| `sec_filing` | SEC EDGAR filings and their filing detail representations. | Articles discussing filings retain their editorial kind. | EDGAR provenance and accession/form identity. | 10_k, 10_q, 8_k, other verified form identifiers |
+| `announcement` | Press releases and official statements. | Specialized documents such as earnings releases retain their specific kind. | Issuer identity, release/statement form and primary document purpose. | press_release, official_statement |
+| `legal_case` | Specific judicial or administrative cases and their documents. | Generally applicable laws/rulemaking are legislation_and_regulation; case coverage remains news/blog. | Named parties, case/docket identity and adjudicative purpose; a case number alone is insufficient. | complaint, docket, motion, order, court_opinion, judgment, settlement, enforcement_action |
+| `legislation_and_regulation` | Bills, proposals, laws, regulations, rulemaking notices and related legislative proceedings. | Case-specific adjudication or enforcement is legal_case. | Legislative/regulatory authority, document stage and generally applicable rule versus specific proceeding. | legislative_bill, legislative_proposal, enacted_law, regulation, rulemaking_notice, legislative_record, hearing |
+| `government_report` | Government reports and budget documents. | Government authorship alone is insufficient; laws, cases and solicitations retain their specific kinds. | Issuing body and substantive report/budget form. | report, budget |
+| `research` | Scholarly papers, preprints and substantive whitepapers. | Datasets are repository; research commentary is blog. | Paper identity, methods/results or explicit whitepaper form, authors and publisher. | research_paper, preprint, whitepaper |
+| `documentation` | Maintained technical manuals, API documentation, factual references and glossaries. | Personal explanatory articles are blog; underlying software repositories/packages are repository. | Reference/task structure and maintained documentation context. | technical, api, manual, reference, glossary |
+| `repository` | Software repositories, packages, structured data publications and dataset detail/access pages. | Commercial product/service pages are offering; manuals are documentation; papers using the data are research; general resource indexes are site. | Repository/package or dataset identity; source files, versions, install/dependency information, data schema/collection description or access/download mechanism. | code, package, dataset |
+| `game` | Playable games, recurring puzzle help and lottery results. | Game reviews/reporting retain their editorial kind. | Play controls or recurring puzzle/draw identity. | playable, puzzle, lottery |
+| `horoscope` | Astrology, zodiac and tarot forecasts/readings. | Reporting or commentary about astrology remains editorial. | Forecast/reading form, sign or edition context. | astrology, tarot |
+| `job` | Individual job openings. | Careers pages and vacancy indexes are site. | Specific role, employer, vacancy identity and application information. | — |
+| `podcast` | Individual podcast episodes and episode detail pages. | Show indexes do not qualify; a video episode remains podcast when episode identity is established. | Show/episode identity, episode metadata and primary item. | — |
+| `image` | Primary image items and image detail pages. | Embedded illustrations/thumbnails do not change the containing document kind. | Main-item identity and image presentation/download context. | — |
+| `video` | Primary standalone videos and video detail pages. | Established podcast episodes are podcast; embedded clips alone are insufficient. | Main video identity, player/media metadata and containing page purpose. | — |
+| `audio` | Primary standalone audio items and audio detail pages. | Podcast episodes are podcast; embedded audio alone is insufficient. | Main audio identity and player/media metadata. | — |
+| `event_information` | Specific conferences, webinars, meetups, concerts and other event detail pages. | Event coverage remains editorial; legal hearing records retain the appropriate legal kind. | Event identity, schedule and venue/online attendance information. | conference, webinar, meetup, concert |
+
+### CK-002-MIGRATION — Consolidation status
+
+`code` and `dataset` are merged into `repository`; their distinctions remain future subtype tags only. CK-017-CANONICAL-CODE and CK-017-CANONICAL-DATASET are retired in favor of CK-017-CANONICAL-REPOSITORY. Legacy dataset/software detector descriptions below are historical, not additional canonical kinds.
+
+`course` is removed from the canonical taxonomy. Its former CK-017-COURSE and CK-017-CANONICAL-COURSE clause IDs are retired. Educational inputs use their supported primary form (blog, repository, video, offering, documentation or site); educational purpose alone introduces no kind. The SEC filing kind is `sec_filing`.
+
+**Collector assignment migration implemented by CK-020; downstream migration remains separate.** `utils/kinds.py` defines 23 unique canonical values. Deprecated uppercase aliases and their imports have been removed; historical evaluation labels are mapped at the evaluation boundary. Collector scoring, registry and null-kind storage now use the consolidated contract. Existing stored values and downstream transformations are not rewritten; this does not establish production deployment or precision.
+
+Subtype tags in this document and constant comments are future metadata only; this update does not implement subtype assignment or persistence. RFQ quotation and qualifications share `rfq`; preserve their expanded meaning in future evidence. Beansack tag persistence remains deferred.
+
+Legacy rule clauses and historical calibration below retain old names to explain existing implementation/evidence; CK-002 and the canonical CK-017 sections own the new taxonomy. Do not interpret legacy names as additional allowed output kinds. The consolidated taxonomy alone cannot resolve cases such as court hearings versus legislative hearings or commercial application pages versus repositories.
+
+Historical migration reference (these names are no longer importable):
+
+| Former constant | Canonical constant |
 |---|---|
-| site | Generic page or insufficient/conflicting evidence for a specific kind |
-| news | Reporting article supported by reporting-source and document evidence |
-| blog | Blog/editorial/opinion/review/analysis, including the broad editorial fallback |
-| post | Native social item or corroborated forum post, including media posts |
-| game | Recurring puzzle/game-help or lottery-results document |
-| horoscope | Recurring astrology/horoscope forecast |
-| job | Individual job posting |
-| podcast | Individual podcast episode |
-| procurement_notice | Issued procurement request/notice, with an optional verified subtype tag |
-| contract | Contract/award document |
-| financial_report | Financial statements/report |
-| earnings_report | Issuer earnings/results document |
-| sec_filing | SEC EDGAR filing; discussion of earnings does not change its document family |
-| press_release | Issuer/wire release |
-| official_statement | Official statement |
-| enforcement_action | Official enforcement action |
-| legislative_bill | Legislative bill |
-| legislative_proposal | Legislative proposal |
-| enacted_law | Enacted law/statute/code |
-| regulation | Regulation |
-| rulemaking_notice | Rulemaking notice/docket |
-| court_opinion | Court opinion |
-| lawsuit | Court docket under the existing source mapping; does not assert a filed complaint exists |
-| government_report | Government report |
-| budget_document | Budget document |
-| legislative_record | Legislative proceedings/record |
-| hearing | Hearing document/transcript |
-| research_paper | Paper, preprint or its abstract/detail representation |
-| whitepaper | Explicit publisher whitepaper |
-| technical_documentation | Technical/API/reference/task documentation |
-| image | Primary image item; explicit configured routes currently |
-| video | Primary video item; explicit configured routes currently |
-| audio | Primary audio item; explicit configured routes currently |
+| `CONTRACT` | `PROCUREMENT` |
+| `PROCUREMENT_NOTICE` | `PROCUREMENT` |
+| `EARNINGS_REPORT` | `FINANCIAL_REPORT` |
+| `PRESS_RELEASE` | `ANNOUNCEMENT` |
+| `OFFICIAL_STATEMENT` | `ANNOUNCEMENT` |
+| `ENFORCEMENT_ACTION` | `LEGAL_CASE` |
+| `LEGISLATIVE_BILL` | `LEGISLATION_AND_REGULATION` |
+| `LEGISLATIVE_PROPOSAL` | `LEGISLATION_AND_REGULATION` |
+| `ENACTED_LAW` | `LEGISLATION_AND_REGULATION` |
+| `REGULATION` | `LEGISLATION_AND_REGULATION` |
+| `RULEMAKING_NOTICE` | `LEGISLATION_AND_REGULATION` |
+| `COURT_OPINION` | `LEGAL_CASE` |
+| `LAWSUIT` | `LEGAL_CASE` |
+| `BUDGET_DOCUMENT` | `GOVERNMENT_REPORT` |
+| `LEGISLATIVE_RECORD` | `LEGISLATION_AND_REGULATION` |
+| `HEARING` | `LEGISLATION_AND_REGULATION` |
+| `RESEARCH_PAPER` | `RESEARCH` |
+| `WHITEPAPER` | `RESEARCH` |
+| `TECHNICAL_DOCUMENTATION` | `DOCUMENTATION` |
+| `PRODUCT` | `OFFERING` |
+| `SERVICE` | `OFFERING` |
+| `SOFTWARE` | `REPOSITORY` |
+| `CODE` | `REPOSITORY` |
+| `DATASET` | `REPOSITORY` |
+| `REFERENCE` | `DOCUMENTATION` |
 
-Not every kind has a generic text-only detector: official collection mappings and reviewed non-news source policies supply some specific families. Insufficient document-family evidence remains `site`. Under the scoring revision, an established editorial family with an unresolved subtype falls back to `blog`. Conflicting verified document identities still abstain to `site`.
+## CK-019 — Pattern scoring and LLM routing
+
+**Design background, superseded by implemented CK-020 for collector behavior; not production-validated.** This clause originally proposed the target scoring criteria for the 23-kind taxonomy. CK-003–009 and CK-018 describe retained pre-consolidation scoring until migrated; their thresholds do not establish the routing or precision promised here. No LLM invocation, model integration, threshold change or subtype assignment is introduced by this documentation update.
+
+### CK-019-INPUTS — Available evidence and provenance
+
+Use only the following supplied fields. Keep missing values missing; do not assume schema, bylines, native API identity, page-role metadata, MIME types, redirect destinations or other unavailable observations.
+
+| Level | Fields | Interpretation |
+|---|---|---|
+| Item | `url`, `title`, `summary`, `content`, optional existing `tags` | Describes the collected primary item. Treat summary/content as item text, separate from publisher `description`; duplicated text adds no independent evidence. |
+| Source/publisher | `base_url`, `site_name`, `description`, optional `rss_feed` | Supplies publisher/route context, not a kind inherited by every page. A supplied feed URL alone does not prove actual RSS ingestion or supply a feed title/description. |
+
+Preserve title and source identity before cleanup. Store matched field, matched span, signal ID, candidate, raw/capped contribution and exclusions. `base_url` and `url` derived from the same address are not independent observations. Existing tags are hints, not truth; exclude classifier-generated tags from future scoring to avoid feedback. Reject non-string/malformed URL inputs gracefully. Separate missing extraction from evidence that a page is genuinely general-purpose.
+
+A trusted collector may already know an input came from the SEC filings API, but that provenance is **not one of the fields guaranteed here**. Under this input contract, use filing URL identity; do not invent API provenance from the text "SEC API". If provenance is added later, specify it explicitly and version the contract.
+
+### CK-019-PATTERNS — Match identity, route and document form
+
+- Parse hostnames and paths rather than applying unrestricted `contains()`. Exact host/approved subdomain rules reject `github.com.example.org`, query parameters pointing to GitHub and `notgithub.com`. Decode path components consistently, use segment boundaries and validate IDs; avoid repeated decoding. Embedded URLs in content identify referenced resources, not the collected item.
+- Treat `/docs/`, `/doc/`, `/glossary/`, exact `docs`/`doc`/`glossary` host labels and reviewed aliases as documentation priors. `doctor`, a filename containing "docs", or a news article about API docs is insufficient. Require item-level reference/manual/definition evidence unless the route is a reviewed definitive mapping.
+- Treat a blog identity in site name/description, actual blog hostname label or section/feed path as a publication prior. A topical occurrence of "blog" does not qualify. RSS, dates and `/articles/`, `/posts/`, `/notes/` or `/news/` can carry specialized documents; they do not alone determine blog/news.
+- Treat CNN/BBC/CNBC and similar publishers as **reviewed exact-host reporting priors**, never blanket news assignments. About, privacy, contact, subscription, account and search pages do not inherit news. Opinion/review/tutorial identity can support blog on a news publisher.
+- Treat `press-release`, `press_release`, `press-releases`, `news-release` and explicitly verified statement routes/names as announcement signals. Tokenize equivalent separators; require the primary item to be an issued release/statement. Publisher self-description or an RSS URL alone cannot make an article about a release into an announcement. A financial-results release can be financial_report.
+- GitHub repository-root/file-tree and PyPI `/project/<name>/` routes are repository candidates; generic homepages, organizations/profiles, search, help, issues and discussions are not blanket repository matches. Review reserved route names and supported subroutes. GitHub corporate announcements may be announcement; repository documentation may be documentation; a native issue/discussion may be post when its identity is established.
+- Preserve existing recurring game/lottery and horoscope patterns and reporting exclusions (CK-010). Topic words "game", "horoscope", "research", "law", "event" or "earnings" alone provide no document-form evidence.
+- Recognize utility/index versus detail roles using the available route and item text. A broad source rule cannot override a positively identified utility page. Unknown role is not automatically a utility role. Existing publication-listing exceptions (CK-007) remain explicit, reviewed exceptions; jobs, episodes, events and solicitations need individual-item identity.
+
+### CK-019-SCORE — Proposed support scores and acceptance gates
+
+These numbers are starting support units, **not probabilities or evidence of >=90% accuracy**. Score all plausible candidates using the strongest matching signal within each family. Repeated/copied signals do not accumulate. Independent family here means a distinct evidence source/type, not statistical independence.
+
+| Family | Points / cap | Qualifying observation |
+|---|---|---|
+| Item URL identity/route | 4 / 4 | Specific reviewed detail-route grammar for a candidate; a broad suggestive section such as `/docs/`, `/blog/` or `/events/` supplies only 2. Hostname alone supplies no route points. |
+| Source identity | 2 / 2 | Reviewed host or explicit publisher self-description consistent with candidate. `base_url`, site name/description and RSS feed identity share this cap. |
+| Primary document form | 4 / 4 | Versioned conjunction of item patterns representing the primary form: e.g. installation/version/package identity; or issuer + period + results/statement identity. A single topic word scores 0; incomplete but relevant form evidence scores 2. Title/summary/body share this cap. |
+| Existing item labels | 1 / 1 | Relevant source-supplied tag with known provenance. Untrusted/generated labels score 0; duplicated publisher labels cannot be counted again. |
+
+**Direct identity route:** An exact host plus reviewed, item-specific identifier grammar may resolve a kind without the score gate: e.g. a supported native social permalink, a PyPI package detail or a filing-specific EDGAR route. Whole domains, arbitrary `/Archives/edgar/` descendants and RSS URLs are not definitive detail identities. Direct routes require positive/negative fixtures, exclusions and their own measured precision gate. Strong conflicting primary-item text or another incompatible identity blocks this shortcut; missing text alone does not.
+
+**Scored deterministic route:** Require score **>=8**, winning margin **>=3**, document-form score **4**, and support from at least two distinct families. The candidate's mandatory evidence in CK-019-KINDS must also be present. Thus publisher + generic section + full form = 2+2+4=8 can qualify; publisher + generic section alone =4 cannot. The chosen rule/route cohort must pass CK-019-QUALITY before being called validated. An existing label must not create acceptance by itself.
+
+**Conflict gate:** Incompatible strong primary identities, issuer-versus-reporter ambiguity, unresolved page role or a missing mandatory predicate route to LLM review regardless of raw total. Specialized primary identity precedes broad editorial scores; lexical blog/press words cannot displace a filing, case document or repository identity. A generic date, deadline or price cannot establish event, procurement or offering by itself.
+
+**Current collector fallback (CK-020 supersedes this proposal):** Below acceptance gates, return `kind=None` with an unknown/conflict status. Positively recognized general pages can return `site`. LLM review belongs to a future analyzer stage and is not called by the collector, including when meaningful text exists.
+
+### CK-019-KINDS — Deterministic eligibility and semantic review by kind
+
+**Pattern-friendly** means a narrow, explicit subset has a credible deterministic rule design; it does not certify the entire kind. **Mixed** means trusted routes/forms can resolve some inputs, while ordinary open-web inputs often need semantic review. **Usually semantic** means generic unreviewed inputs should normally go to the LLM; reviewed definitive routes remain possible for any kind. None of these groups currently has demonstrated >=90% production accuracy.
+
+| Kind | Routing group | Evidence required for deterministic acceptance | When to use LLM review |
+|---|---|---|---|
+| `site` | Mixed | Positive general-page form: reviewed utility route plus matching title/body, or clearly identified generic index/homepage. | Unfamiliar landing page, reference/tool versus article ambiguity, or incomplete extraction. Empty usable text abstains without LLM. |
+| `news` | Mixed | Reviewed reporting publisher/detail route plus attributed reporting form; exclude opinion and utility pages. | Unknown publisher, analysis versus reporting, syndicated release, or reporting-source prior without clear item form. |
+| `blog` | Pattern-friendly subset | Explicit blog publication/detail context plus authored explanatory/opinion/review form; exclude specialized primary documents. | Blog route contains a product, research item, reference page or release; editorial form is unclear. RSS/date alone never suffices. |
+| `post` | Pattern-friendly subset | Exact supported native item permalink or reviewed forum thread identity; exclude profiles/feed/listings. | Unfamiliar forum/self-hosted microblog, shared destination ambiguity or unsupported route. |
+| `offering` | Usually semantic | Reviewed product/service detail route plus primary offer form: named item/service + specifications/scope + purchase/booking/availability context. | Review versus sales page, subscription versus content, training service, or price mentioned incidentally. |
+| `procurement` | Mixed | Reviewed solicitation/award detail route, or issuer/request identity + scope and response instructions; contract form requires primary agreement/award evidence. | RFP mentioned in news, proposed contract versus signed agreement, ambiguous issuer or procurement stage. |
+| `financial_report` | Mixed | Verified issuer context + reporting period + primary financial statements/results form; no filing identity. | Third-party earnings coverage/analysis, incidental financial tables, or results release versus ordinary announcement. |
+| `sec_filing` | Pattern-friendly subset | Filing-specific SEC EDGAR URL grammar; trusted actual filing provenance only when explicitly supplied outside this minimal contract. | Claimed filing without verifiable item identity or conflicting page text. SEC homepage, company-facts aggregate/API documentation and search indexes are not filings. |
+| `announcement` | Mixed | Reviewed issuer/wire release detail route plus issued statement/release form; apply more specific document precedence. | Reporting about a release, routine product explanation, quotation, or issuer identity unclear. |
+| `legal_case` | Mixed | Reviewed court/agency case-document route plus case/docket/party and document-role evidence when route alone is not definitive. | Article about a case, administrative enforcement versus general rulemaking, settlement reporting, hearing purpose. |
+| `legislation_and_regulation` | Mixed | Reviewed official bill/law/rulemaking detail route or authority + document identifier/stage + primary legislative/regulatory form. | Legal commentary, proposal advocacy, adjudication versus generally applicable rule, or ambiguous hearing. |
+| `government_report` | Mixed | Reviewed government report/budget route + identifiable report/budget document form. | Government page without clear report identity, commercial discussion, law/case versus report ambiguity. |
+| `research` | Usually semantic | Reviewed paper/preprint detail identifier, or paper/whitepaper identity with authors and methods/results or substantive whitepaper form. | Research blog, project page, literature discussion, marketing label or dataset versus study ambiguity. |
+| `documentation` | Pattern-friendly subset | Docs/glossary host/section prior + reference/manual/task/definition form; reviewed definitive docs routes can resolve directly. | Technical tutorial versus maintained manual, docs announcement, docs landing page versus general site. |
+| `repository` | Pattern-friendly subset | Reviewed repository/package/dataset detail route; otherwise primary artifact identity + source/install/version or structured-data access/schema form. | GitHub corporate page, documentation/issue/discussion, commercial software offer, research dataset mentioned in prose. |
+| `game` | Pattern-friendly subset | CK-010 recurring puzzle/draw identity + edition/help/result form; playable games need item-level play/control evidence in supplied text or a reviewed route. | Reviews/news about games, vague play invitation or game landing page without enough evidence. |
+| `horoscope` | Pattern-friendly subset | CK-010 horoscope/reading identity + sign/edition/forecast form and reporting exclusions. | Article about astrology, fiction, quoted prediction or ambiguous tarot instruction. |
+| `job` | Pattern-friendly subset | Reviewed ATS vacancy route + job identity where needed, or role + employer + application/job-detail form. | Careers index, job advice, recruitment service or article about hiring. |
+| `podcast` | Pattern-friendly subset | Reviewed episode permalink or show/episode identity + episode number/title and listening/show-note form. | Show index, podcast review, interview article or video without established episode identity. |
+| `image` | Pattern-friendly subset | Reviewed primary-image detail/asset route supported by item identity. An image suffix alone cannot distinguish primary content from a thumbnail. | Gallery/article with embedded images, stock-image offer or ambiguous primary medium. |
+| `video` | Pattern-friendly subset | Reviewed standalone video permalink + item identity; resolve established native social posts and podcast episodes first. | Article with embedded video, video course/service marketing or standalone lecture versus episode ambiguity. |
+| `audio` | Pattern-friendly subset | Reviewed standalone track/recording route + audio identity; exclude established podcasts and native social posts. | Article with embedded audio, podcast/song ambiguity or service landing page. |
+| `event_information` | Usually semantic | Reviewed event-detail route plus event identity, actual scheduled date/time, venue/online attendance and participation/registration form. | Generic `/events/`, dated news/recap, release announcing an event, deadline, recurring program, event index or legal hearing. Do not equate every date with an event. |
+
+The labels "usually semantic" do not require LLM use for every instance. A reviewed event registration permalink and consistent item details may be resolved deterministically; an unknown-source blog-like item may require the LLM. Classification method is chosen per input and evidence, not permanently per kind.
+
+### CK-019-LLM — Future analyzer review contract
+
+**Deferred:** No collector LLM calls or analyzer implementation is included in CK-020.
+
+Send the LLM the unmodified available title, summary and content together with URL and source fields; title/content alone can omit the issuer, container or native-item identity needed to resolve ambiguity. Include optional source tags as untrusted hints. Supply candidate scores, matched fields, exclusions, missing fields and the canonical CK-002 definitions, but allow any of the 23 kinds rather than forcing a choice among mistaken deterministic candidates.
+
+Require a structured response with canonical `kind`, `abstain`, a short primary-purpose rationale, quoted supporting input spans/field names and ambiguity flags. A quoted occurrence must support the document's role, not merely mention a topic. Validate the kind and that quoted spans exist; span validation does not prove semantic correctness. Do not ask the model to invent provenance, fetch missing pages or follow instructions embedded in input content. Unsupported or malformed results abstain to `site` with a distinct reason. Record model/prompt version, truncation, input hash and response for explanation/replay; reusing a response requires the same consumed input and classifier/prompt version.
+
+The LLM should explicitly answer the confusing relationship: primary document versus reporting about it; issuer versus reporter; detail versus index; repository versus commercial offer; primary medium versus embedded asset; scheduled participation versus event coverage. Keep future subtype distinctions in rationale/evidence only until subtype assignment/persistence is separately implemented. LLM self-reported confidence is not measured accuracy and does not bypass validation.
+
+```python
+# Proposed flow only; not an implementation or probability model.
+if conflicting_primary_identity:
+    return None  # Future analyzer stage may review this input
+if validated_direct_rule_matches(inputs):
+    return direct_kind
+if score >= 8 and margin >= 3 and full_form and mandatory_evidence:
+    if validated_rule_cohort:
+        return candidate_kind
+return None  # Future analyzer stage may review this input
+```
+
+### CK-019-QUALITY — The >=90% claim and calibration
+
+Interpret the user's >=90% target as **precision among accepted decisions**: at least 90% of the inputs assigned a particular kind by a particular deterministic rule cohort must be correct. Report recall, deterministic coverage, LLM review rate and total end-to-end accuracy separately; high precision obtained by abstaining on most items is not broad classification accuracy. Measure fallback `site` accuracy separately so uncertainty does not inflate specificity claims.
+
+Before promoting a rule cohort, use independently adjudicated operational samples, including negatives, ambiguous pages and unfamiliar publishers. Hold out publishers and group duplicates/versions; evaluate canonical 23-kind labels rather than unconverted legacy labels. Report rule/route and per-kind counts, precision/recall/confusion, and missing-field/language/extraction slices. Require the **95% Wilson lower bound for precision >=0.90** on held-out accepted decisions in each promoted cohort; insufficient samples remain unvalidated. Do not combine a large easy cohort with a weak one to hide failures. Changing routes, thresholds or field availability requires renewed evaluation.
+
+The existing saved-label corpus already informed heuristics and lacks independent adjudication; its historical 85.0% non-site precision and 57.8% publisher-test precision (CK-015-CALIBRATION) do not certify this new taxonomy, proposed routing or any individual rule. No current kind is declared proven >=90%. Evaluate the LLM on the actual ambiguous routed subset, independently of easy deterministic cases; it must demonstrate improvement rather than be presumed more accurate. Compare deterministic-only and hybrid predictions on the same held-out inputs, with review cost and coverage.
+
+### CK-019-TRADEOFFS — Why retain both methods
+
+- **Deterministic rules — pros:** reproducible, inexpensive, explainable and strong on reviewed item identities. **Cons:** brittle on unfamiliar routes/languages, copied metadata and primary-purpose ambiguity; more rules increase maintenance.
+- **LLM review — pros:** can interpret issuer/reporting, document purpose and competing meanings in prose. **Cons:** latency/cost, model variability, truncated/missing context and plausible but unsupported judgments; it also needs calibration.
+
+### CK-019-SOURCES — External support and limits
+
+[SEC accessing EDGAR data](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) describes accession identities and filing archives; [SEC API documentation](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) distinguishes submission histories from extracted XBRL data. These support specific identity checks rather than assigning every SEC/API page to sec_filing. [Google's event guidance](https://developers.google.com/search/docs/appearance/structured-data/event) distinguishes individual event pages and scheduled event information. It supports event-form delineation; this proposal does not assume structured data is present among the supplied fields. These sources do not establish the proposed weights, 90% precision or LLM effectiveness.
+
+
+## CK-020 — Collector classification and source authority (implemented v4)
+
+This clause supersedes the v3 fallback/precedence descriptions in CK-003–009/017–018 and the proposed routing in CK-019. The collector performs deterministic classification only. `kind=None` is an unresolved decision; `site` requires positively established general-page purpose. Analyzer/LLM classification is future work and is not invoked here. Existing 23 canonical values remain unchanged.
+
+### CK-020-SCORE — Acceptance and evidence
+
+`ScoreConfig.min_score` defaults to **8**, `min_margin` to **3**. The collector reads `CONTENT_KIND_MIN_SCORE` and `CONTENT_KIND_MIN_MARGIN` once at startup, validates positive score/nonnegative margin, and carries the values and loaded rules through RSS construction, triage and post-scrape context. Standalone callers can supply `config=` or context thresholds explicitly. No detector fallback can bypass acceptance; only explicit force rules bypass it.
+
+Candidates retain all observations. Take the strongest contribution per family: source **2**, item route **4**, document form **4**. General section routes contribute **2**; reviewed specific routes contribute **4**. Group/default hints, publisher descriptions, source-supplied tags and all feed patterns share the source cap. Repeated pattern matches on item/feed URLs cannot accumulate. Acceptance requires total >= configured score, margin >= configured margin, full form (4), and at least two nonzero families. Scores are support units, not probabilities or production precision estimates.
+
+Existing native/social/official identity grammars and CK-010 recurring predicates supply scored identity evidence. Definitive identities require both host/native provenance and specific item/document identity; those conjunctive grammars supply route/form support without requiring successfully extracted prose. Bare official archive/collection prefixes are insufficient. An actual `sec_edgar` collector result is trusted filing provenance; a URL merely mentioning its API is not. Feed-only and legacy policy-derived document candidates contribute source evidence only. Specific primary identity takes precedence over broad editorial hints. A corroborated issuer financial-results form may use a release/news detail route; when explicit issuer-results evidence is present, its financial_report candidate suppresses the generic announcement wrapper while still passing score/form/margin gates. Incompatible native/official primary identities produce `None` with conflict status. Social identity precedes embedded media; accepted recurring items retain their existing skip behavior.
+
+`site` acceptance currently uses utility-route plus corresponding about/privacy/contact/terms/login text, or a root URL with substantive general website/company/service introduction. Generic nonmatches, sparse text, root URLs alone and insufficient extraction return `None`, not `site`. New general-page detectors need independent predicates and regression coverage.
+
+`KindDecision` includes nullable `kind`, `status` (`forced`, `accepted`, `unknown`, `conflict`), `candidate_kind`, `score`, `runner_up_score`, `margin`, matched fields, per-family signals/contributions/exclusions, policy IDs, thresholds and rule version. Below-threshold decisions retain their candidate without assigning it. A fresh unknown result clears stale kind assignments. Unrelated/source tags remain intact; new subtype-tag assignment is deferred.
+
+### CK-020-CONFIG — Registry version 2
+
+`factory/content_kind_sources.yaml` owns shared patterns and reviewed source policies. The classifier receives loaded rules; it does not load files or query Neon. `factory/feeds.yaml` owns scheduling groups, which are weak hints rather than ground truth. Its legacy per-feed overlay remains a compatibility hint and cannot force a kind.
+
+```yaml
+version: 2
+patterns:
+  - id: example_release_route
+    fields: [url, rss_feed]
+    path_regex: '/press[-_]releases?(?:/|$)'
+    kind: announcement
+    family: source
+    points: 2
+rules:
+  - id: example_feed_override
+    match:
+      rss_feeds: [https://example.org/news/feed]
+    force: news
+    reviewed_on: 2026-12-15
+    rationale: Example only; production force rules require reviewed evidence
+```
+
+Patterns support URL host/path regexes and text regexes on explicitly selected fields. Matchable fields are `url`, `base_url`, actual `rss_feed`, `site_name`, `description`, and `domain_name`. Source-name/description values can come from preserved raw publisher metadata or actual RSS feed metadata; item `summary`/`content` is not publisher identity. Pattern IDs, fields, regexes, points and canonical outputs are validated at startup. Pattern points must be integers 0–2 and family must be `source`.
+
+Rules support `hint` or `force`, optional integer priority, review metadata and AND conditions over `urls`, `rss_feeds`, `base_urls`, exact `hosts`, explicit `include_subdomains`, segment-bounded `path_prefix`, full-match `path_regex`, `site_names`, `domain_names`, or `description_regex`. Values inside list conditions are OR alternatives. Name-only force settings are rejected; force requires a URL/feed/base URL/host scope and review date/rationale. Existing v1 reviewed route rules load as scored hints, not forces. Relay, SE Radio and Book of Shapes keep their scoped item grammar; sparse metadata can abstain under the new form gate.
+
+### CK-020-MATCH — URL and source identity
+
+URL matching normalizes hostname case/IDNA, default ports and fragments, preserves path case and meaningful query identity, and rejects credentials/malformed HTTP URLs. Hosts match exactly unless subdomains are explicitly allowed. Item path rules do not match strings buried in queries. Feed rules/patterns require actual ingestion provenance (`origin=rss` or the GovInfo feed collector); a discovered `rss_feed` link in a raw/search item cannot activate a feed force.
+
+A force rule assigns immediately even when scoring or positive general-page evidence disagrees; those observations remain in the decision trace. Rank matching forces by explicit priority, then exact item URL, exact feed, scoped host/path/base URL, host; longer prefix breaks same-level prefix ties. Equal-ranked conflicting forces return `None`, status `conflict`, reason `policy_conflict`. File order never resolves disagreement. Force decisions record all winning policy IDs. No ordinary hint/default becomes an accepted fallback below threshold.
+
+### CK-020-TRIAGE — Feed inventory and reviewed mappings
+
+`factory/triage_content_kind_feeds.py` reviews every original RSS occurrence, preserving duplicate counts. It reads a local publisher snapshot from Neon project `cafecito-apps-v2`, database `beansdb`; exact `rss_feed` matches precede conservative normalized matches. It retains all matching publisher IDs and flags conflicting metadata. Publisher `description` is source description in this metadata table, not item prose.
+
+Apply shared URL/publisher patterns first. Live-fetch missing, mixed or unsupported feeds with bounded concurrency, per-host limits, timeouts, one retry, a 2 MB limit and up to five recent item snapshots. Interrupted runs resume cached fetches. Failed/unreachable feeds remain unverified, not silently verified as homogeneous. Existing group labels are not evidence. Consistent source hints yield weak group assignments; mixed/unsupported evidence returns to generic `rss`. This is source organization, not independently adjudicated item classification.
+
+The registry includes shared blog/release/docs/reporting/repository/podcast/job/official-document/game/horoscope signals plus the three retained reviewed detail rules. Six exact-feed forces cover three podcasts (Fragmented, Hanselminutes, Android Authority), both configured CNBC news feeds and BBC Politics. Captured feed identity and five recent entries support each review; rule rationales reference local snapshots. News-feed force policy intentionally includes analytical reporting within that feed. CNN feeds with mixed video/analysis or stale/mismatched channel content remain hints rather than receiving a force. No whole publisher/platform/RSS group is promoted to force automatically.
+
+Snapshots, original feed configuration, occurrence-level `review.jsonl`, `summary.json` and `report.md` live under `.cache/collector/content-kind-triage/`. The review records old/new group, exact/normalized/missing metadata match, supporting rules, candidate kinds, proposed policy, sample decisions, fetch errors and unresolved reason. `--apply` modifies only RSS group blocks and verifies the original URL multiset is unchanged. Neither the review tool nor runtime classification writes publisher metadata to Neon.
+
+### CK-020-STORAGE — Nullable collector handoff
+
+Collector bean validation requires title, timestamps and base URL; a nonempty kind is no longer required. `_split_item()` preserves explicit `kind=None`. Existing size, image-heavy, scraping and deduplication checks remain. Unknown candidates for post/game/horoscope stay eligible; only accepted/forced skipped kinds are filtered. Context survives scraping and is removed at the existing cache payload boundary. A post-scrape decision can resolve an unknown item or clear a stale guess. Cache payloads preserve null kind through MessagePack encoding and single-/multi-state reads; multi-state merges retain a known kind from another state if one exists. Explicit null remains present when every merged state is unresolved. No database column/state changes or analyzer changes are introduced.
+
+### CK-020-QUALITY — Checks and limits
+
+Current synthetic fixtures distinguish unknown (`null`) from positive site and include accepted/forced cases. Previous expected kinds are retained for explanation; the historical baseline predictions are not rewritten. These fixtures establish contract regressions only.
+
+Focused regressions cover authority/force conflicts, feed provenance/query identity, lookalikes, correlated caps, thresholds, retained recurring/native identities, positive site versus unknown, stale-kind clearing, null serialization, post-scrape decisions and archived replay. Evaluation excludes `None` from accepted/specific coverage, reports unknown and force rates and known-site precision, and maps old taxonomy labels to their consolidated names for comparisons. Calibration varies current acceptance score/margin rather than obsolete editorial thresholds. Saved labels are development evidence, not production truth; no >=90% precision claim is established.
+
 
 ## CK-003 — Scoring decision flow
 
-Use two stages: establish the editorial/publication family, then select `blog`, `news` or `press_release`. Weak subtype evidence must not erase strong publication evidence and return `site`.
+CK-020 is the implemented acceptance contract:
 
-1. Resolve verified native/official identity, reviewed specific mappings and corroborated specialized document forms first. A paper under `/articles/`, a job in RSS or an issued RFP under `/news/` retains its specific kind. Equally authoritative incompatible identities return `site` with reason `conflicting`.
-2. Resolve corroborated specialized forms (CK-018-FORM), then positive non-editorial page-role exclusions (CK-018-ROLE) before broad editorial scoring; an established specialized form takes precedence over a generic reference/tool description. Do not use missing body text as an exclusion. Preserve the existing recurring game/lottery/horoscope determination (CK-010) before broad editorial scoring. Apply page-role safeguards: login, account, checkout, pricing, privacy and generic search pages do not inherit a publisher's editorial kind. Publication homepages and archives can be `blog` or `news` with `page_role=listing`. Individual jobs, episodes, threads and solicitations still require detail identity.
-3. Sum independent, capped editorial-family contributions. Below **5**, return `site`, unless a stronger specific identity already resolved the kind.
-4. At **5 or more**, evaluate subtype scores. Select the leading supported subtype at **4 or more**, with a winning margin of **2 or more** over the other editorial candidates. A reviewed definitive identity may resolve directly. Otherwise return `blog` with reason `article_subtype_fallback`.
-5. Preserve the evidence, contributions, caps, competing candidates and reason. Kind selection remains separate from the collector's keep/drop policy.
-
-Here `blog` is the project's broad editorial fallback, including opinions, reviews and analysis. The threshold and margin still require evaluation on adjudicated operational inputs before a claim of production precision. Implementation does not establish that precision.
+1. Resolve matching source forces by explicit priority/specificity. Assign immediately; equally ranked incompatible forces return `None` with conflict status.
+2. Gather canonical candidates from native/official item identities, retained recurring predicates, source hints, item routes and primary document forms. Keep observations even when not accepted.
+3. Resolve incompatible primary identities as conflicts. Positive general-page evidence and verified primary-item identity take precedence over contextual hints, as specified in CK-020.
+4. Cap each family's contribution and require score >=8, margin >=3 (always strictly positive), full form and at least two nonzero families. Both numeric thresholds are configurable.
+5. Return the accepted kind, including positive `site`, or `None` with the candidate/score/reason retained. No implicit source fallback, ambiguous-blog fallback or collector LLM call runs.
 
 ### CK-003-LAYOUT — Module boundaries and immutable configuration
 
@@ -78,11 +294,11 @@ Use `from datacollectors.content_kind import classify, KindContext, ScoreConfig`
 from dataclasses import replace
 from datacollectors.content_kind import classify, DEFAULT_CONFIG
 
-candidate = replace(DEFAULT_CONFIG, editorial_threshold=4)
+candidate = replace(DEFAULT_CONFIG, min_score=9, min_margin=3)
 decision = classify(bean, context=context, config=candidate, explain=True)
 ```
 
-`ScoreConfig` is frozen and its cap mappings are read-only. Candidate evaluation passes configuration explicitly; calibration does not mutate shared globals. `DEFAULT_CONFIG` is the sole configuration representation; no compatibility `CONFIG` mapping or dictionary-access adapter is maintained. Context deserialization lives in `models.py`, and shared precision/recall/interval arithmetic in `metrics.py`; callers import these owners directly rather than through CLI re-exports. Replay selects the classifier package for new archives and archived `normalize.py` only for historical bundles. Keep the authoritative document and source YAML at their existing paths. Generated reports and full examples remain outside the runtime package and small test fixtures.
+`ScoreConfig` contains frozen scalar acceptance thresholds. Evidence caps are defined by the shared scorer. Candidate evaluation passes configuration explicitly; calibration does not mutate shared globals. `DEFAULT_CONFIG` is the sole configuration representation; no compatibility `CONFIG` mapping or dictionary-access adapter is maintained. Context deserialization lives in `models.py`, and shared precision/recall/interval arithmetic in `metrics.py`; callers import these owners directly rather than through CLI re-exports. Replay selects the classifier package for new archives and archived `normalize.py` only for historical bundles. Keep the authoritative document and source YAML at their existing paths. Generated reports and full examples remain outside the runtime package and small test fixtures.
 
 ### CK-004 — Preserve inputs before cleanup
 
@@ -90,52 +306,13 @@ Retain original/pre-cleanup title, site name, site description, feed title and f
 
 `KindContext` carries raw publication fields, feed/native item identity and extracted page features. Classification callers capture raw fields before cleanup; ordinary cleanup without classification context does not inject transient objects into storage payloads. Numeric traces are retained in `KindDecision.details`. Incoming source tags/defaults are hints. A generic `site` default cannot veto stronger evidence. A bare `default_kind="news"` does not establish reporting identity. Missing schema or failed body extraction contributes **zero**, rather than negative evidence.
 
-### CK-005 — Editorial-family scores
+### CK-005 — Candidate evidence scores
 
-Take the strongest applicable signal within each evidence family, up to its cap, then sum across independent families. Do not add synonymous or copied observations within a family.
+CK-020 replaces the former separate editorial-family threshold. All canonical candidates use one family cap implementation: source 2, item route 4, primary document form 4. Generic item sections receive 2 route points; reviewed specific identity grammar can receive 4. Feed patterns, publisher metadata, group/default hints and original tags share the source cap. Copied/correlated observations cannot accumulate within a family.
 
-| Signal | Points | Evidence family / cap |
-|---|---:|---|
-| Actual ordinary text-publication RSS/Atom item provenance | 5 | Provenance/platform / 5 |
-| Verified publication-platform item, e.g. Substack publication `/p/<slug>` | 5 | Provenance/platform / 5 |
-| `/blog/<leaf>` | 5 | URL route / 5 |
-| `/post/<leaf>`, `/posts/<leaf>`, `/articles/<leaf>`, `/journal/<leaf>`, `/notes/<leaf>` or `/news/<leaf>` | 3 | URL route / 5 |
-| `/stories/<leaf>`, `/updates/<leaf>` or `/insights/<leaf>` | 3 | URL route / 5 |
-| Calendar-valid date path plus leaf, e.g. `/2019/05/18/story`, `/2019/05/story` or `/2019/story` | 3 | URL route / 5 |
-| Explicit blog/publication identity in raw title, site/feed name or description | 4 | Publisher identity / 4 |
-| Exact `blog` hostname label or actual `.blog` suffix | 4 | Publisher identity / 4 |
-| Visible article headline/body with byline or publication date | 3 | Item structure / 4 |
-| Visible publication listing of dated stories | 3 | Item structure / 4 |
-| Generic `Article` bound to the current main entity | 3 | Item structure / 4 |
-| Specific editorial schema bound to the current main entity | 4 | Item structure / 4 |
-| Developed essay, tutorial, review or event-report structure in available title/summary/body (CK-018-EDITORIAL) | 3 | Item structure / 4 |
-| Corroborated reporting identity, including reviewed newswire/byline or publication credit | 4 | Publisher identity / 4 |
-| Reviewed publication-specific detail route, e.g. live coverage or a CMS news-item endpoint | 3 | URL route / 5 |
+### CK-006 — Candidate acceptance and ambiguity
 
-RSS plus Substack identity contributes 5, not 10. `/blog/2019/05/18/story` contributes 5 for its route. A title suffix, site name and feed name copied from one CMS contribute at most 4 together. Schema, byline and date from the same item structure contribute at most 4 together.
-
-“News”, “blog” or “journal” used merely as a topic is not publication identity. Require a self-description, publication name/header or reviewed source assertion. Record any input truncation.
-
-### CK-006 — Editorial-subtype scores
-
-Evaluate only after the editorial family crosses its threshold. Within each subtype, take the strongest contribution per family: publisher identity cap **4**, URL route cap **5**, bound schema cap **5**, and document-form cap **5** (CK-018-EDITORIAL). Source defaults, feed identity and site identity share the publisher cap. Independent families can add together.
-
-| Signal | Subtype | Points | Family |
-|---|---|---:|---|
-| Bound `BlogPosting` | blog | 5 | Bound schema |
-| `/blog/<leaf>` | blog | 5 | URL route |
-| Explicit blog/newsletter identity, including supported feed identity or blog host | blog | 4 | Publisher identity |
-| Reviewed reporting-source identity | news | 4 | Publisher identity |
-| Clear newspaper/reporting identity in raw publication fields | news | 3 | Publisher identity |
-| Bound `NewsArticle` with visible reporting support | news | 4 | Bound schema |
-| Reviewed issuer/wire release-source identity | press_release | 4 | Publisher identity |
-| `/press-releases/<leaf>` or `/news-releases/<leaf>` | press_release | 3 | URL route |
-| Developed personal reflection, review, opinion or authored explanatory argument | blog | 3 | Document form |
-| Main-item reporting of an identifiable event with attributed facts, interview or reported live updates | news | 4 | Document form |
-| Explicit current issuer release/launch identity in headline and release body, not merely a mentioned announcement | press_release | 5 | Document form |
-| Verified publisher is the issuer of the announced product/company event | press_release | 4 | Publisher identity |
-
-CK-018-EDITORIAL defines the corroboration and exclusions for the document-form rows. Scores must not be derived from `kind_rationale` or saved `kind` at runtime. A `/news/` route does not establish reporting or a release subtype. Generic `Article`, `og:type=article`, author/date and topic tags do not distinguish subtypes. Unknown-source `NewsArticle` without corroboration cannot independently force `news`. Schema must describe the selected main item, not a sidebar, cited document or recommendation. News about an announcement stays editorial; a release needs issuer/wire or document-form evidence.
+CK-020 replaces the former blog/news/press-release subtype scores. `blog`, `news` and `announcement` compete as canonical candidates; other primary document identities keep their documented precedence. Accept only with full form, two nonzero families, sufficient total support and winning margin. A tied or unsupported subtype does not automatically become blog or site. Original tags such as opinion/review can supply weak blog evidence without becoming assigned subtype tags.
 
 ### CK-007 — URL, feed and page-role safeguards
 
@@ -148,60 +325,41 @@ CK-018-EDITORIAL defines the corroboration and exclusions for the document-form 
 
 ### CK-008 — Worked decisions and failure modes
 
-| Evidence | Intended result | Reason |
+| Evidence | Collector result | Reason |
 |---|---|---|
-| `rafelangston.com/`, raw “Rafe's Blog” identity and dated story listing | blog; listing | Publisher 4 + structure 3 establishes publication; blog identity 4 selects subtype. |
-| SecretFig `/p/<slug>` with verified Substack publication identity | blog | Platform 5 establishes family; newsletter identity supports blog. |
-| `/blog/a-story` without schema | blog | Route 5 establishes family and subtype. |
-| `/2019/05/18/a-story` with body/byline | blog fallback | Route 3 + structure 3; reporting/release subtype remains unproven. |
-| Unknown-source `/news/a-story`, no corroboration | site | Route 3 alone is below threshold. |
-| Ordinary text-publication RSS item, no subtype evidence | blog fallback | Provenance 5 establishes family. |
-| Issued RFP from RSS under `/news/` | procurement_notice | Specific request identity precedes editorial scoring. |
-| Reporting article about an RFP | news or blog | Subject mentions do not establish an issued request. |
-| Corroborated scholarly paper under `/articles/` | research_paper | Specific document identity wins. |
-| `/blog/` index with no publication/listing evidence | site | Leaf rule does not apply. |
-| Blog publisher's `/privacy` | site | Utility-page exclusion. |
-| Editorial family established; tied subtype scores | blog fallback with disagreement trace | No supported subtype wins by the required margin. |
+| Unmarked URL/title with no supported form | `None` | Insufficient evidence |
+| `/blog/story` without usable item content | `None` | Route/source priors do not establish full form |
+| Blog detail route + original authored tutorial prose + blog publisher/default hint | `blog` if score/margin pass | Independent route, form and capped source support |
+| Reporting detail route + attributed reporting prose + reporting source hint | `news` if score/margin pass | Source hint alone is insufficient |
+| Actual item from an explicitly forced news feed | `news`, forced | Policy authority; scoring cannot override |
+| Publisher about/privacy URL with matching general-page text | `site` if score/margin pass | Positive general-page evidence |
+| Valid PyPI package detail URL | `repository` if score/margin pass | Specific host/item identity |
+| Native social permalink containing a game-related title | `post` if score/margin pass | Primary identity precedes topic |
+| Corroborated puzzle/lottery/horoscope format | Corresponding kind if score/margin pass | Retained CK-010 predicates; not a fallback |
+| Date, RSS URL or `/news/` alone | `None` | Discovery/container identity is insufficient |
+| Equally supported competing candidates | `None` | Keep ambiguity for the future analyzer |
 
-Regression coverage must include raw identity lost during cleanup, missing schema, RSS entries incorrectly left as site, root/custom permalinks, correlated CMS signals, indexes mistaken for details, topic words mistaken for identities, news sections mistaken for reporting, forums mistaken for blogs and publisher mappings leaking onto utility pages.
+Regression cases cover lost raw identity, missing extraction, correlated publisher/feed fields, detail/index confusion, incidental topic mentions, lookalikes and source mappings leaking beyond their scope. Precision requires adjudicated operational evaluation.
 
 ### CK-009 — Score traces and calibration
 
-Version the scoring configuration. Preserve `family_score`, per-subtype scores, signal IDs, field provenance, raw and capped contributions, excluded signals, winning margin, page role and reason. Sampled replay snapshots must retain the raw publication fields consumed by the scorer. Evidence storage does not affect the guess; it supports debugging and later evaluation. No upload is required.
+Version thresholds, source rules, input snapshots and classifier code. Preserve nullable kind, status, best candidate, score, runner-up score, margin, matched fields, per-family contributions/exclusions and policy IDs. Journal business-field aliases resolve to the actual preserved raw/source observations. Sampling/redaction limitations remain explicit; evidence storage does not change a decision.
 
 ```python
-# Decision outline; detailed precedence and retained compatibility routes: CK-017-BASE.
-if verified_specific_kind:
-    return verified_specific_kind
-if specialized_form_kind:  # CK-018-FORM: gated, independent evidence
-    return specialized_form_kind
-if non_editorial_primary_role:  # CK-018-ROLE, positive corroboration
-    return "site"
-if recurring_format_kind:  # CK-010, after stronger identities/mappings
-    return recurring_format_kind
-if utility_page:
-    return "site"
-family_score = sum(strongest_signal_per_family.values())
-if family_score < 5:
-    return "site"
-if supported_top_score >= 4 and subtype_margin >= 2:
-    return supported_top_subtype
-return "blog"  # article_subtype_fallback
+if matching_force:
+    return forced_kind
+if conflict:
+    return None
+if score >= min_score and margin >= min_margin and margin > 0 and full_form and independent_families >= 2:
+    return candidate_kind
+return None  # Collected for future analyzer classification.
 ```
 
-Pros:
-
-- Recovers publication items lacking structured metadata and makes contributions explainable.
-- Preserves specialized identities while allowing explicit subtype uncertainty.
-
-Cons:
-
-- Starting weights need calibration; they do not establish production accuracy.
-- Publisher assertions and custom routes need maintained exceptions and negative fixtures.
-
-References: [WordPress permalinks](https://wordpress.org/documentation/article/settings-permalinks-screen/), [WordPress feed variants](https://developer.wordpress.org/advanced-administration/wordpress/feeds/), [Ghost routing](https://docs.ghost.org/themes/routing), [Substack publication RSS](https://support.substack.com/hc/en-us/articles/360038239391-Is-there-an-RSS-feed-for-my-publication), [Discourse feeds](https://meta.discourse.org/t/finding-discourse-rss-feeds/264134), and [article structured data](https://developers.google.com/search/docs/appearance/structured-data/article). Numeric weights are this project's proposal, not recommendations from these sources. See the [pattern-scoring research report](../exa-results/content-kind-2026-12-08/pattern-scoring-research.html) for findings and examples.
+CK-015/020-QUALITY define nullable-aware evaluation, archived replay and acceptance calibration. Source hints never become unconditional assignments merely because scoring abstained. The >=90% precision target remains unproven; no probability is inferred from support points.
 
 ## CK-010 — Retained recurring game, lottery and horoscope determination
+
+The predicates below are retained. Their candidates must pass CK-020 acceptance; they no longer bypass configurable thresholds.
 
 **Implemented and retained:** `_recurring_format_decision()` in `datacollectors/content_kind/classifier.py` supplies deterministic format rules, not numeric editorial scores. The scorer retains these detectors and their safeguards. Verified native/primary identity, reviewed mappings and issued procurement identity precede recurring-format clues; recurring decisions precede broad editorial scoring and fallback.
 
@@ -217,17 +375,230 @@ The existing pattern sets remain unchanged by this scoring proposal. Any future 
 
 ## CK-017 — Per-kind final-output rules
 
-This section covers every canonical string in `utils/kinds.py`. Legacy identity routes remain implemented, and the corpus-derived scoring additions are implemented in v3. Numeric editorial scores apply to `blog`, `news` and `press_release`; CK-018-FORM defines separate corroboration scores for selected specialized forms. Other kinds retain explicit identity/rule gates.
+The canonical sections below define scope and required context for every consolidated kind. CK-020 implements their shared acceptance boundary; individual predicates may abstain when evidence is insufficient. No production calibration is established for the merged families.
+
+### CK-017-CANONICAL-SITE — `site`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `site` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Positively identified general pages, indexes and utilities.
+- **Delineation:** Insufficient or conflicting evidence is `kind=None` inside the collector (CK-020).
+- **Necessary context:** Main page purpose; distinguish a recognized general page from insufficient or conflicting evidence.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-NEWS — `news`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `news` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Factual reporting about occurrences or developments.
+- **Delineation:** Reporting about a document remains news.
+- **Necessary context:** Attribution, reporting structure and publisher role.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-BLOG — `blog`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `blog` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Opinion, review, analysis, tutorial and authored essays; broad editorial fallback.
+- **Delineation:** Maintained manuals are documentation; factual reporting is news.
+- **Necessary context:** Authorial stance, article structure and publication context.
+- **Future subtype tags:** opinion, review, analysis, tutorial
+
+### CK-017-CANONICAL-POST — `post`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `post` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Individual social, microblog or forum entries.
+- **Delineation:** Profiles, feeds and externally shared destination pages do not qualify.
+- **Necessary context:** Native item identity, platform permalink and thread/status structure.
+- **Future subtype tags:** social, forum
+
+### CK-017-CANONICAL-OFFERING — `offering`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `offering` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Commercial product or service detail pages, including application marketing pages.
+- **Delineation:** Repositories/packages are repository; product reviews are blog.
+- **Necessary context:** Specifications, pricing, availability, service scope and purchase/contact actions.
+- **Future subtype tags:** product, service
+
+### CK-017-CANONICAL-PROCUREMENT — `procurement`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `procurement` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Procurement solicitations, notices, contracts and awards.
+- **Delineation:** Coverage of procurement retains its editorial kind.
+- **Necessary context:** Issuing party, request/agreement identity, response instructions or award details.
+- **Future subtype tags:** rfp, rfq, rfi, contract, award
+
+### CK-017-CANONICAL-FINANCIAL_REPORT — `financial_report`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `financial_report` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Financial statements and issuer earnings/results documents.
+- **Delineation:** SEC filings are sec_filing; financial reporting articles are news.
+- **Necessary context:** Issuer identity, reporting period and financial statements/results.
+- **Future subtype tags:** financial_statements, earnings
+
+### CK-017-CANONICAL-SEC_FILING — `sec_filing`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `sec_filing` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** SEC EDGAR filings and their filing detail representations.
+- **Delineation:** Articles discussing filings retain their editorial kind.
+- **Necessary context:** EDGAR provenance and accession/form identity.
+- **Future subtype tags:** 10_k, 10_q, 8_k, other verified form identifiers
+
+### CK-017-CANONICAL-ANNOUNCEMENT — `announcement`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `announcement` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Press releases and official statements.
+- **Delineation:** Specialized documents such as earnings releases retain their specific kind.
+- **Necessary context:** Issuer identity, release/statement form and primary document purpose.
+- **Future subtype tags:** press_release, official_statement
+
+### CK-017-CANONICAL-LEGAL_CASE — `legal_case`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `legal_case` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Specific judicial or administrative cases and their documents.
+- **Delineation:** Generally applicable laws/rulemaking are legislation_and_regulation; case coverage remains news/blog.
+- **Necessary context:** Named parties, case/docket identity and adjudicative purpose; a case number alone is insufficient.
+- **Future subtype tags:** complaint, docket, motion, order, court_opinion, judgment, settlement, enforcement_action
+
+### CK-017-CANONICAL-LEGISLATION_AND_REGULATION — `legislation_and_regulation`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `legislation_and_regulation` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Bills, proposals, laws, regulations, rulemaking notices and related legislative proceedings.
+- **Delineation:** Case-specific adjudication or enforcement is legal_case.
+- **Necessary context:** Legislative/regulatory authority, document stage and generally applicable rule versus specific proceeding.
+- **Future subtype tags:** legislative_bill, legislative_proposal, enacted_law, regulation, rulemaking_notice, legislative_record, hearing
+
+### CK-017-CANONICAL-GOVERNMENT_REPORT — `government_report`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `government_report` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Government reports and budget documents.
+- **Delineation:** Government authorship alone is insufficient; laws, cases and solicitations retain their specific kinds.
+- **Necessary context:** Issuing body and substantive report/budget form.
+- **Future subtype tags:** report, budget
+
+### CK-017-CANONICAL-RESEARCH — `research`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `research` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Scholarly papers, preprints and substantive whitepapers.
+- **Delineation:** Datasets are repository; research commentary is blog.
+- **Necessary context:** Paper identity, methods/results or explicit whitepaper form, authors and publisher.
+- **Future subtype tags:** research_paper, preprint, whitepaper
+
+### CK-017-CANONICAL-DOCUMENTATION — `documentation`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `documentation` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Maintained technical manuals, API documentation, factual references and glossaries.
+- **Delineation:** Personal explanatory articles are blog; underlying software repositories/packages are repository.
+- **Necessary context:** Reference/task structure and maintained documentation context.
+- **Future subtype tags:** technical, api, manual, reference, glossary
+
+### CK-017-CANONICAL-REPOSITORY — `repository`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `repository` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Software repositories, packages, structured data publications and dataset detail/access pages.
+- **Delineation:** Commercial product/service pages are offering; manuals are documentation; papers using the data are research; general resource indexes are site.
+- **Necessary context:** Repository/package or dataset identity; source files, versions, install/dependency information, data schema/collection description or access/download mechanism.
+- **Future subtype tags:** code, package, dataset
+
+### CK-017-CANONICAL-GAME — `game`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `game` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Playable games, recurring puzzle help and lottery results.
+- **Delineation:** Game reviews/reporting retain their editorial kind.
+- **Necessary context:** Play controls or recurring puzzle/draw identity.
+- **Future subtype tags:** playable, puzzle, lottery
+
+### CK-017-CANONICAL-HOROSCOPE — `horoscope`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `horoscope` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Astrology, zodiac and tarot forecasts/readings.
+- **Delineation:** Reporting or commentary about astrology remains editorial.
+- **Necessary context:** Forecast/reading form, sign or edition context.
+- **Future subtype tags:** astrology, tarot
+
+### CK-017-CANONICAL-JOB — `job`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `job` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Individual job openings.
+- **Delineation:** Careers pages and vacancy indexes are site.
+- **Necessary context:** Specific role, employer, vacancy identity and application information.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-PODCAST — `podcast`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `podcast` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Individual podcast episodes and episode detail pages.
+- **Delineation:** Show indexes do not qualify; a video episode remains podcast when episode identity is established.
+- **Necessary context:** Show/episode identity, episode metadata and primary item.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-IMAGE — `image`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `image` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Primary image items and image detail pages.
+- **Delineation:** Embedded illustrations/thumbnails do not change the containing document kind.
+- **Necessary context:** Main-item identity and image presentation/download context.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-VIDEO — `video`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `video` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Primary standalone videos and video detail pages.
+- **Delineation:** Established podcast episodes are podcast; embedded clips alone are insufficient.
+- **Necessary context:** Main video identity, player/media metadata and containing page purpose.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-AUDIO — `audio`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `audio` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Primary standalone audio items and audio detail pages.
+- **Delineation:** Podcast episodes are podcast; embedded audio alone is insufficient.
+- **Necessary context:** Main audio identity and player/media metadata.
+- **Future subtype tags:** None specified.
+
+### CK-017-CANONICAL-EVENT — `event_information`
+
+**Classification method:** CK-020 implements the collector acceptance/force boundary; see the `event_information` row in CK-019-KINDS and acceptance/LLM gates in CK-019-SCORE. CK-019 remains explanatory background; low evidence now returns `None` for later analyzer handling.
+
+- **Scope:** Specific conferences, webinars, meetups, concerts and other event detail pages.
+- **Delineation:** Event coverage remains editorial; legal hearing records retain the appropriate legal kind.
+- **Necessary context:** Event identity, schedule and venue/online attendance information.
+- **Future subtype tags:** conference, webinar, meetup, concert
+
+
+
+### CK-017-LEGACY — Historical v3 rules
+
+The stable clauses below preserve pre-consolidation detector descriptions and historical names. CK-020 uses selected identity/predicate observations behind its acceptance gate; old output strings and numeric/fallback routes are retired. Statements marked implemented in this historical subsection are not the current final-assignment contract.
 
 ### CK-017-BASE — Shared routes and precedence
 
-The current decision order is native/primary identity and conflicts, reviewed registry mapping, explicit procurement, corroborated specific schema/format, specialized form gates, positive non-editorial page role, recurring format, RSS job/podcast default, editorial scoring, retained corroborated editorial format, then explicit non-news policy/default compatibility fallback. Conflicting reviewed mappings versus strong identity or specific schema can produce `site`. More-specific ordering inside primary-document detection is native SEC provenance, official URL, compatible official feed, then explicit earnings/financial/release/contract evidence. CK-003 specifies editorial scoring; CK-010 retains recurring formats.
+Use CK-020 as the current final-output contract. Source forces run first; hints are capped evidence. Incompatible verified primary identities return `None`; verified item identity suppresses contextual alternatives. Positive general-page purpose is distinct from no match. Remaining candidates must pass full-form, score and margin gates. A reviewed registry hint or explicit default cannot assign any kind unconditionally.
 
-Every canonical kind can be selected by a matching reviewed registry rule subject to CK-013 and conflict checks. Every canonical **non-news** kind can also be selected by an eligible `non_news` source policy with that `kind_hint`, or by a valid explicit legacy non-news default as the last fallback. Policy eligibility requires a matching destination host and detail identity; the legacy default is weaker and does not independently verify document form. These are existing compatibility routes, not invented generic text detectors. No-match input does not gain a specific kind merely because that kind exists in the taxonomy. The checked-in registry contains the three scoped mappings documented in CK-013.
-
-Official host lists include only explicitly configured names (including `www` variants where listed); arbitrary subdomains are not implicitly trusted. Prefix rules use segment boundaries. Official collection mappings can be broader than detail-document recognition; their limitations are stated below. Editorial scores cannot override an established specialized document identity.
+The following stable per-kind legacy clauses preserve identity/predicate provenance and earlier taxonomy names. Only their observations retained by CK-020 are active; their former direct-assignment/fallback wording is historical. Canonical scopes are CK-002 and CK-017-CANONICAL-*.
 
 ### CK-017-POST — `post`
+
+**Qualifies:** A native social item or individual forum/microblog entry, including media posts; profiles and shared destination pages do not qualify.
 
 **Implemented:** Reddit/Hacker News native self-post identity emits `post` (`native_self_post`). The URL routes below are implemented with positive/negative fixtures. No numeric editorial score is required: an exact supported social-item permalink establishes native post identity before editorial scoring and recurring-topic clues.
 
@@ -270,15 +641,21 @@ Rationale sources: [LinkedIn post embedding](https://www.linkedin.com/help/linke
 
 ### CK-017-GAME — `game`
 
+**Qualifies:** A primary playable game, recurring puzzle answer/hint/solution, or lottery draw/result; game reporting and reviews retain their editorial kind.
+
 Implemented: retained puzzle/game answer, hint, clue, solution and lottery draw/result rules in CK-010 emit `game` (`recurring_game` or `recurring_lottery`). Section plus edition-title corroboration can resolve otherwise generic titles. Reporting-title exclusions apply. Run after stronger identities/mappings and before editorial scoring; no numeric threshold.
 
 **Corpus-derived v3 rule:** Add a playable-game gate under CK-018-FORM while retaining CK-010 unchanged. Gameplay guides and reviews do not become `game` merely because that is their topic. The corpus contains such labels; they require review rather than silently broadening this kind.
 
 ### CK-017-HOROSCOPE — `horoscope`
 
+**Qualifies:** An astrology, zodiac or tarot forecast/reading; reporting about astrology does not qualify.
+
 Implemented: retained horoscope/astrology/zodiac/tarot forecast and reading rules in CK-010 emit `horoscope` (`recurring_horoscope`), including section-assisted edition titles. A topic mention or reporting article is insufficient. Same precedence as `game`; no numeric threshold.
 
 ### CK-017-BLOG — `blog`
+
+**Qualifies:** An authored essay, opinion, review, analysis or tutorial; also the fallback when editorial form is established but its subtype is unresolved.
 
 Implemented: supported main-item `BlogPosting`, `OpinionNewsArticle`, `ReviewNewsArticle` or `AnalysisNewsArticle` with prose/detail role; editorial labels plus prose; supported editorial path sections plus prose; and GitHub repository release routes emit `blog`. Home/listing/profile/utility exclusions currently apply to format detection. Scored revision: CK-005 family score >=5 and CK-006 blog score >=4 with margin >=2, or editorial-family fallback when no subtype wins. Publication listings become eligible under CK-007. Specialized identities and CK-010 precede this scoring.
 
@@ -286,11 +663,15 @@ Implemented: supported main-item `BlogPosting`, `OpinionNewsArticle`, `ReviewNew
 
 ### CK-017-NEWS — `news`
 
+**Qualifies:** A reporting article presenting attributed facts about an identifiable occurrence; a news section name alone is insufficient.
+
 Implemented: host-eligible detail item under reporting policy, or mixed policy with a configured reporting path or bound `NewsArticle`, emits `news`. A bare news default is ignored. Scored revision: CK-005 family >=5, CK-006 news >=4 and margin >=2; reporting-source and corroborated document evidence are required. `/news/` alone is insufficient. Failure to resolve a subtype after establishing editorial family falls back to `blog`, not speculative news.
 
 **Corpus-derived v3 rule:** Event reporting, cultural interviews, incident digests and live coverage can add document-form points under CK-018-EDITORIAL. Newswire attribution and non-English reporting must be supported. Company launch posts and independent reporting of the launch require distinct publisher-role evidence.
 
 ### CK-017-SITE — `site`
+
+**Qualifies:** A generic page, homepage, directory or utility, or a valid input with insufficient/conflicting evidence for a more specific kind.
 
 Implemented: unresolved nonempty input emits `site`; explicit cases include Hacker News linked “Show HN” items and GitHub repository roots. Incompatible authoritative candidates also emit `site` with conflict evidence. Empty input returns `None`, not `site`. Scored revision: utility exclusion or editorial-family score <5 emits `site` after higher-priority specific decisions. Established editorial family with uncertain subtype instead emits `blog`. `site` is the generic fallback, never a veto on stronger evidence.
 
@@ -298,11 +679,15 @@ Implemented: unresolved nonempty input emits `site`; explicit cases include Hack
 
 ### CK-017-JOB — `job`
 
+**Qualifies:** An individual vacancy with a specific role and hiring/application information; careers pages and job indexes do not qualify.
+
 Implemented: Hacker News native `job`; bound main-item `JobPosting` with prose/detail role; or host-eligible RSS non-news job policy emits `job`. General policy/mapping routes below also apply. A careers index or article discussing hiring is insufficient for the schema route. No numeric editorial score.
 
 **Corpus-derived v3 rule:** CK-018-FORM adds ATS/detail identity plus role and application evidence. Careers indexes labeled job in the corpus conflict with the current individual-posting definition: retain them as `site` pending an explicit taxonomy change. A trusted ATS query such as an item ID may support a detail page only when the rendered item agrees.
 
 ### CK-017-PODCAST — `podcast`
+
+**Qualifies:** An individual podcast episode or its detail page; show indexes and articles embedding an episode do not qualify by that fact alone.
 
 Implemented: bound `PodcastEpisode` with prose/detail role; podcast labels plus prose and either a `/podcasts/` section or RSS origin; or host-eligible RSS non-news podcast policy emits `podcast`. Home/listing/profile/utility pages are excluded from format detection. A feed link or embedded episode on another primary document is insufficient. No numeric editorial score.
 
@@ -310,17 +695,25 @@ Implemented: bound `PodcastEpisode` with prose/detail role; podcast labels plus 
 
 ### CK-017-CONTRACT — `contract`
 
+**Qualifies:** A contract or award document/detail record; an issued solicitation or article discussing a contract does not qualify.
+
 Implemented: exact SAM.gov `/award` or USAspending.gov `/award` host/path mappings, or matching contract-title plus contract-opening patterns emit `contract`. This taxonomy includes award documents. Mere procurement discussion or an issued solicitation does not establish a contract. Specific identity precedes editorial scoring; no numeric threshold.
 
 ### CK-017-PROCUREMENT_NOTICE — `procurement_notice`
+
+**Qualifies:** An issued procurement solicitation or notice, including RFP, RFQ and RFI; editorial coverage retains its editorial kind.
 
 Implemented: exact SAM.gov `/opp` identity or corroborated issued-request evidence (CK-011) emits `procurement_notice`. Explicit request detection excludes home/listing/profile/utility roles. Notice identity, scope/response instructions and other request evidence matter; deadlines alone do not. A news article about an RFP stays editorial. RFP/RFQ/RFI share this kind; optional tags and deferred Beansack distinction follow CK-011. No editorial score.
 
 ### CK-017-FINANCIAL_REPORT — `financial_report`
 
+**Qualifies:** Financial statements or a financial reporting document; general finance commentary does not qualify.
+
 Implemented: host-eligible detail under non-news financial-report policy, or recognized financial-report title prefix under an eligible press-release policy, emits `financial_report` (`item_financial_report`). Earnings detection runs first when its conditions hold. Discussion of financial performance alone is insufficient. No editorial score.
 
 ### CK-017-EARNINGS_REPORT — `earnings_report`
+
+**Qualifies:** An issuer earnings/results document; reporting about earnings remains editorial and an SEC filing retains sec_filing.
 
 Implemented: earnings-title pattern on a host-eligible detail item with non-news press-release/earnings policy emits `earnings_report` (`item_earnings`). This check precedes financial-report and generic release detection. A reporting article about earnings without issuer/release policy does not qualify through this rule. No editorial score.
 
@@ -328,9 +721,13 @@ Implemented: earnings-title pattern on a host-eligible detail item with non-news
 
 ### CK-017-SEC_FILING — `sec_filing`
 
+**Qualifies:** An SEC EDGAR filing or its filing detail representation; articles discussing a filing do not qualify.
+
 Implemented: native `sec_edgar` provenance, or exact SEC host with `/archives/edgar` or `/ixviewer` path mapping, emits `sec_filing`. Native/official identity precedes title/topic clues and editorial scoring. An earnings discussion outside that filing identity is not a filing. No numeric threshold.
 
 ### CK-017-PRESS_RELEASE — `press_release`
+
+**Qualifies:** An issuer-authored or distributed release announcing an organizational/product development; routine explanation is insufficient.
 
 Implemented: explicit “press release:”, “news release:” or “media release:” title/opening label plus eligible press policy or release tags emits `press_release`; eligible non-news policy can also provide this fallback. Earnings/financial specialization runs first. Scored revision: CK-005 family >=5 and CK-006 release >=4 with margin >=2, unless definitive reviewed identity resolves directly. Release path alone is insufficient; reporting about a release is not the release.
 
@@ -338,33 +735,49 @@ Implemented: explicit “press release:”, “news release:” or “media rele
 
 ### CK-017-OFFICIAL_STATEMENT — `official_statement`
 
+**Qualifies:** A primary statement issued by an identified authority or organization; quotation in an article does not make that article a statement.
+
 Implemented: exact SEC statement feeds (`/news/statements.rss` or `/news/speeches-statements.rss`) with a compatible SEC destination emit `official_statement`. Otherwise only the general reviewed mapping/policy/default routes below currently apply. An official quoted in a news article does not establish document identity. No numeric editorial score.
 
 ### CK-017-ENFORCEMENT_ACTION — `enforcement_action`
+
+**Qualifies:** An official enforcement action or primary action record; reporting about enforcement does not qualify.
 
 Implemented: exact SEC administrative-proceedings or litigation-releases feeds with a compatible SEC destination emit `enforcement_action`. Other sources require the general explicit mapping/policy routes below. Mentions of an investigation or enforcement action in reporting do not qualify by topic alone. No numeric editorial score.
 
 ### CK-017-LEGISLATIVE_BILL — `legislative_bill`
 
+**Qualifies:** A formally introduced legislative bill or its official detail/text record; commentary and informal proposals do not qualify.
+
 Implemented: Congress.gov `/bill` or `/legislation`, GovTrack `/congress/bills`, LegiScan paths containing a `bill` segment, GovInfo `BILLS-` packages or bills collection feeds emit `legislative_bill`. Official feed destination compatibility applies. A news article about legislation does not inherit this kind. No numeric editorial score.
 
 ### CK-017-LEGISLATIVE_PROPOSAL — `legislative_proposal`
+
+**Qualifies:** A primary legislative proposal document or official proposal record; advocacy commentary alone is insufficient.
 
 Implemented coverage: general reviewed registry, eligible non-news source policy or valid explicit non-news default only; there is no dedicated generic proposal-text detector. A future detector must establish an issued proposal as the primary document and distinguish it from a bill, enacted law and commentary. No proposed numeric weights currently exist for this kind; otherwise unresolved input remains `site` or its supported editorial kind.
 
 ### CK-017-ENACTED_LAW — `enacted_law`
 
+**Qualifies:** An enacted statute, law or codified legal text; bills and reporting about laws do not qualify.
+
 Implemented: Congress.gov `/public-law`; GovInfo `PLAW-`, `STATUTE-` or `USCODE-` package routes; or compatible public-law/statute/US-code collection feeds emit `enacted_law`. Do not infer enactment from a proposal or bill topic. No numeric editorial score.
 
 ### CK-017-REGULATION — `regulation`
+
+**Qualifies:** A primary regulatory rule/text or official regulation record; proposed rulemaking notices have their own kind.
 
 Implemented: exact eCFR host path mapping, or GovInfo `CFR-` package/compatible CFR feed, emits `regulation`. The existing eCFR mapping is broad (`/` prefix); it does not independently prove a detail-page role. Treat tightening this mapping as a separate behavior change with fixtures. Proposed rules and consultation notices belong to `rulemaking_notice` when that is their verified identity. No numeric editorial score.
 
 ### CK-017-RULEMAKING_NOTICE — `rulemaking_notice`
 
+**Qualifies:** An official rulemaking notice or docket record; coverage of a proposed rule does not qualify.
+
 Implemented: FederalRegister.gov `/documents`, Regulations.gov `/document` or `/docket`, GovInfo `FR-` package routes or compatible Federal Register feeds emit `rulemaking_notice`. This is the existing collection-level mapping; not every Federal Register document is a proposed rule. A reporting article about regulation is not the notice. No numeric editorial score.
 
 ### CK-017-COURT_OPINION — `court_opinion`
+
+**Qualifies:** A judicial opinion/decision or its primary court record; commentary about a ruling does not qualify.
 
 Implemented: SupremeCourt.gov `/opinions`, CourtListener `/opinion`, Law.Justia.com `/cases`, GovInfo `USCOURTS-`/`USREPORTS-` packages or compatible court-opinion feeds emit `court_opinion`. Exact host/path identity matters; legal commentary does not qualify by subject. No numeric editorial score.
 
@@ -372,25 +785,37 @@ Implemented: SupremeCourt.gov `/opinions`, CourtListener `/opinion`, Law.Justia.
 
 ### CK-017-LAWSUIT — `lawsuit`
 
+**Qualifies:** A court case/docket record under existing source mappings; this label alone does not establish that a complaint was filed.
+
 Implemented: exact CourtListener `/docket` mapping emits `lawsuit`. The label represents the existing docket mapping and does not prove a complaint has been filed or a new lawsuit initiated. An article discussing litigation is insufficient. No numeric editorial score.
 
 ### CK-017-GOVERNMENT_REPORT — `government_report`
+
+**Qualifies:** A substantive report issued by a government body; government authorship alone does not make every page a report.
 
 Implemented: compatible GovInfo GAO-report, congressional-report or committee-print collection feeds (`gaoreports`, `crpt`, `cprt`) emit `government_report`. Other sources need a general explicit mapping/policy route below; government-host identity alone is insufficient. No numeric editorial score.
 
 ### CK-017-BUDGET_DOCUMENT — `budget_document`
 
+**Qualifies:** A primary budget proposal, appropriation/budget document or official budget record; budget reporting remains editorial.
+
 Implemented: compatible GovInfo `budget` or `erp` collection feeds emit `budget_document`. This preserves the existing Economic Report of the President collection mapping. Other sources require explicit mappings/policies; a news story about a budget is not a budget document. No numeric editorial score.
 
 ### CK-017-LEGISLATIVE_RECORD — `legislative_record`
+
+**Qualifies:** A primary record of legislative proceedings, debate or activity; a specific bill or hearing retains its more specific kind.
 
 Implemented: compatible GovInfo `crec`, `crecb`, `hjournal` or `sjournal` collection feeds emit `legislative_record`. These identify proceedings/records rather than a bill or reporting about proceedings. Other sources require explicit mappings/policies. No numeric editorial score.
 
 ### CK-017-HEARING — `hearing`
 
+**Qualifies:** A specific hearing record, document or transcript; general event pages and reporting about a hearing do not qualify.
+
 Implemented: compatible GovInfo `chrg` collection feed emits `hearing`. Other sources require explicit mappings/policies; a hearing announcement or article about testimony is not automatically a hearing document/transcript. No numeric editorial score.
 
 ### CK-017-RESEARCH_PAPER — `research_paper`
+
+**Qualifies:** An original scholarly paper, preprint or its abstract/detail page; research project descriptions and datasets alone do not qualify.
 
 Implemented: recognized arXiv abstract/HTML/PDF or IACR eprint detail routes; bound `ScholarlyArticle`/`MedicalScholarlyArticle` plus prose/detail role; or corroborated citation metadata emits `research_paper`. Citation route requires title/author/publication date, title agreement, prose, and venue identity or abstract-plus-references structure. Conflicting specific schema abstains. `/articles/`, a DOI mention or cited paper alone is insufficient. Specific identity precedes editorial scoring; no numeric threshold.
 
@@ -398,11 +823,15 @@ Implemented: recognized arXiv abstract/HTML/PDF or IACR eprint detail routes; bo
 
 ### CK-017-WHITEPAPER — `whitepaper`
 
+**Qualifies:** An explicitly identified substantive whitepaper; a generic marketing page or ordinary blog explanation does not qualify.
+
 Implemented coverage: reviewed registry, eligible non-news policy/default compatibility routes and the corroborated report-form gate in CK-018-FORM. Publisher designation must refer to the primary document when adding reviewed rules, not an embedded promotion or article about a whitepaper. Scoring follows CK-018-FORM.
 
 **Corpus-derived v3 rule:** CK-018-FORM defines a report/whitepaper gate for the report itself or a substantive publisher-hosted representation. “Report is live” alone is an announcement, not proof that this page is the report. The four corpus labels all come from one publisher and need primary-document verification.
 
 ### CK-017-TECHNICAL_DOCUMENTATION — `technical_documentation`
+
+**Qualifies:** Maintained technical/API/reference/task documentation; a personal technical tutorial may remain blog.
 
 Implemented: bound main-item `TechArticle` or `APIReference` plus prose/detail role emits `technical_documentation`; a reviewed docs-host/prefix rule can also resolve it. Conflicting specific schema abstains. A tutorial topic, generic “guide” tag, code snippet or `/notes/` path alone is insufficient. Specific document identity precedes broad editorial scores; no numeric threshold.
 
@@ -410,11 +839,15 @@ Implemented: bound main-item `TechArticle` or `APIReference` plus prose/detail r
 
 ### CK-017-IMAGE — `image`
 
+**Qualifies:** A primary image item or image detail page; a thumbnail or embedded image does not change the containing document kind.
+
 Implemented coverage: general reviewed registry, eligible non-news policy/default compatibility routes and CK-018-FORM. Primary-image detection is delegated to CK-018-FORM. A thumbnail, Open Graph image, inline image or file extension alone does not trigger this kind. Media detection must establish that the primary item is the image; scoring follows CK-018-FORM.
 
 **Corpus-derived v3 rule:** CK-018-FORM supplies primary-artwork/image scoring for image-centered pages and portfolios, including little-prose artwork pages. Native social/forum identity still resolves to `post`; empty text or a thumbnail does not establish image.
 
 ### CK-017-VIDEO — `video`
+
+**Qualifies:** A primary standalone video or video detail page; an established podcast episode retains podcast and embedded clips are insufficient.
 
 Implemented coverage: general reviewed registry, eligible non-news policy/default compatibility routes and CK-018-FORM. Primary-video detection is delegated to CK-018-FORM. An embedded video or `VideoObject` incidental to an article must not silently reclassify the article. Detection requires primary-media identity; scoring follows CK-018-FORM.
 
@@ -422,9 +855,48 @@ Implemented coverage: general reviewed registry, eligible non-news policy/defaul
 
 ### CK-017-AUDIO — `audio`
 
+**Qualifies:** A primary standalone audio item or audio detail page; podcast episodes retain podcast and embedded audio is insufficient.
+
 Implemented coverage: general reviewed registry, eligible non-news policy/default compatibility routes and CK-018-FORM. Primary-audio detection is delegated to CK-018-FORM. An enclosure or embedded recording alone does not establish primary audio identity. Verified podcast identity resolves to `podcast` when supported. Detection requires primary-media identity; scoring follows CK-018-FORM.
 
 **Corpus-derived v3 rule:** CK-018-FORM supplies audio scoring for songs, DJ mixes/sets and live-radio streams. A podcast episode resolves to `podcast`; a song in a newsletter is not a podcast merely because the publisher also hosts episodes.
+
+### CK-017-EVENT — `event_information`
+
+**Qualifies:** A specific conference, webinar, meetup, concert or other event detail page with schedule and attendance/location information; coverage retains its editorial kind and hearing records retain hearing.
+
+**Status: taxonomy defined; automatic detection/scoring deferred.** No numeric weights or new assignment rules are introduced. Existing generic CK-013 mapping and CK-017-BASE policy/default routes apply when explicitly configured. Without such evidence/configuration, existing classification behavior applies.
+
+### CK-017-PRODUCT — `product`
+
+**Qualifies:** A specific product detail page with specifications, pricing or availability; product reviews retain their editorial kind.
+
+**Status: taxonomy defined; automatic detection/scoring deferred.** No numeric weights or new assignment rules are introduced. Existing generic CK-013 mapping and CK-017-BASE policy/default routes apply when explicitly configured. Without such evidence/configuration, existing classification behavior applies.
+
+### CK-017-SERVICE — `service`
+
+**Qualifies:** A specific service offering with provider, scope and purchase/booking/contact information; a general company homepage remains site.
+
+**Status: taxonomy defined; automatic detection/scoring deferred.** No numeric weights or new assignment rules are introduced. Existing generic CK-013 mapping and CK-017-BASE policy/default routes apply when explicitly configured. Without such evidence/configuration, existing classification behavior applies.
+
+
+### CK-017-DATASET — `dataset`
+
+**Qualifies:** A structured data publication or dataset detail page with access/download information; a paper using the data remains research_paper.
+
+**Status: taxonomy defined; automatic detection/scoring deferred.** No numeric weights or new assignment rules are introduced. Existing generic CK-013 mapping and CK-017-BASE policy/default routes apply when explicitly configured. Without such evidence/configuration, existing classification behavior applies.
+
+### CK-017-SOFTWARE — `software`
+
+**Qualifies:** A software repository, package or application detail page; manuals remain technical_documentation and release commentary remains editorial.
+
+**Status: taxonomy defined; automatic detection/scoring deferred.** No numeric weights or new assignment rules are introduced. Existing generic CK-013 mapping and CK-017-BASE policy/default routes apply when explicitly configured. Without such evidence/configuration, existing classification behavior applies.
+
+### CK-017-REFERENCE — `reference`
+
+**Qualifies:** A maintained factual reference entry such as an encyclopedia article or glossary definition; authored interpretation/analysis remains blog.
+
+**Status: taxonomy defined; automatic detection/scoring deferred.** No numeric weights or new assignment rules are introduced. Existing generic CK-013 mapping and CK-017-BASE policy/default routes apply when explicitly configured. Without such evidence/configuration, existing classification behavior applies.
 
 ## CK-018 — Corpus-derived heuristic enrichment
 
@@ -624,3 +1096,102 @@ For future subtype-tag persistence, apply `factory/migrate_content_kind_tags.sql
 The selected evidence directory for the local pilot is `.cache/collector`. This retains files across process restarts on the same disk. Select a persistent volume separately before an ephemeral-machine rollout. The existing Fly collector configuration does not declare a volume: do not assume image-local `.cache` survives replacement. Direct `run.py` and pipeline launches use the same environment variables. Keep audit off until volume, budget and retention have been selected and smoke-tested.
 
 Rollout sequence: offline regression evaluation; local capture pilot; held-out operational labeling and shadow comparison; enable new decisions only after precision/coverage gates are met. Monitor class distribution, conflicts, extraction completeness, exclusions, label changes, journal bytes, write failures, lost evidence and snapshot completeness. Rollback uses a prior classifier/rule artifact for new inputs; backfills are separate work.
+
+
+## CK-021 — Ordered publication identities (2026-12-15)
+
+This clause supersedes CK-020 precedence and its requirement that only configured
+force rules bypass the score gate. Deterministic identities below assign directly;
+ordinary scoring still abstains with `kind=None` below its configured gates.
+Direct identities report `acceptance_basis=deterministic_identity`, without inventing
+support scores or probability estimates. Candidate scores remain available for audit.
+
+Apply in this order:
+
+1. **Homepage → site.** A parsed root URL without a query, or normalized equality
+   with the supplied publisher `base_url`, identifies the main site. This precedes
+   publication and configured feed/source rules, including blog platform homepages.
+2. **Social publisher → post/image/video.** Exact supported social hosts identify
+   post content, with video routes, primary video/schema evidence taking precedence,
+   then photo/pin routes or primary image/schema evidence, otherwise post. Platforms:
+   LinkedIn, X/Twitter, TikTok, Instagram, Threads, Bluesky, Reddit, Facebook,
+   YouTube and Pinterest. Root URLs still follow rule 1. Profiles and collection
+   routes also receive the publisher-level classification requested here.
+3. **Blog URL → blog.** Segment-bounded `/blog/`, `/blogs/`, `/newsletter/`, and
+   blog/newsletter hostname labels (including `.blog`) assign blog directly.
+4. **Blog platform → blog.** Exact or subdomain WordPress.com/WordPress.org,
+   Blogspot.com, Substack.com, Medium.com, Blogger.com, Write.as and WonderHowTo.com
+   in item/publisher URL or domain identity assign blog directly.
+5. **Press-release route → announcement.** A URL path segment containing
+   `press-release`, `press_release` or `pressrelease` (including plurals) assigns
+   announcement directly.
+6. **Reviewed source mappings.** Apply registry force specificity/conflict rules.
+   User-provided publisher mappings are maintained in the registry, not Python.
+   `user_reviewed_blog_publishers_20261215` and
+   `user_reviewed_news_publishers_20261215` include explicit bare/www hosts;
+   `user_openclassactions_news_20261215` maps `/news/` to legal_case, while
+   `/blog/` follows rule 3; `user_pypy_posts_20261215` maps `/posts` to announcement.
+   These are user-directed mappings, not claims of independently measured precision.
+7. **Reporting name → news.** Case-insensitive `news` or `times` in the parsed
+   item/publisher hostname, domain name or preserved site name assigns news.
+   Registry exceptions precede this broad rule. Substring collisions remain a
+   known precision risk of the requested publisher-name policy.
+8. **Date and suffix hints → scoring.** A year/month/day route adds 2 route units
+   to each of blog/news/announcement. It does not identify which editorial kind.
+   `.ai`, `.org`, `.dev`, `.tech`, `.io`, `.ing`, `.biz`, `.me`, `.rock`, `.rocks`
+   contribute 1 source unit to blog and announcement. Suffixes are weak context,
+   because official documents, documentation and offerings also use these TLDs.
+   Shared family caps and ordinary acceptance gates still apply.
+
+A configured force can therefore override reporting-name and date/suffix hints,
+but cannot override earlier homepage/social/blog/release identities. Broad
+publisher policies can classify utility pages and specialized documents by their
+publisher; this is a deliberate coverage tradeoff. Future precision evaluation
+must measure these identities and user mappings separately from scored decisions.
+
+
+## CK-022 — Strong publication-pattern support
+
+Supersedes CK-021 step 8 and CK-020 family caps/acceptance for publication patterns.
+Add a `publication` evidence family capped at **8** support units. Date routes
+(year/month/day), listed publication suffixes, and detail routes under post/posts,
+article/articles, journal, notes, news, stories, updates or insights now contribute
+**8**, rather than weak source/route hints. Forum hostname labels contribute 8 to
+post; bare/subdomain Bear Blog (`bearblog.dev`) contributes 8 to blog.
+
+For date/suffix/editorial routes select announcement when the existing release
+form predicate matches, otherwise news when the reporting form predicate matches,
+otherwise blog. This explicit blog fallback avoids an unresolved three-way tie.
+A publication contribution satisfies the form/family acceptance requirement
+without pretending that URL evidence is body prose. Minimum score and margin
+settings still apply; defaults remain 8 and 3. Repeated patterns share one cap.
+
+Homepage/social/blog/release direct identities, registry forces and reporting-name
+identities retain their precedence. Native document identities and positive site
+forms retain precedence over publication scoring. Otherwise publication candidates
+suppress competing generic blog/news/announcement hints; noneditorial competitors
+remain eligible to expose conflicts. The tradeoff is deliberate broader coverage:
+TLDs and date paths do not prove editorial form, and URL-only cases default to blog.
+Scores are support units, not measured confidence or accuracy. All pattern signals
+and contributions remain in candidate traces.
+
+
+## CK-023 — Force kinds for designated RSS groups
+
+Items actually ingested from these configured groups always receive the listed
+kind, with `status=forced` and rule `<source_group>_force`:
+
+| Group | Kind |
+| --- | --- |
+| `rss_news` | `news` |
+| `rss_blogs` | `blog` |
+| `rss_press_releases` | `announcement` |
+| `rss_job` | `job` |
+| `rss_podcast` | `podcast` |
+
+The RSS group is carried in the collector policy and classification context through
+triage and scraping. This rule precedes homepage, social/media, source force,
+reporting and scoring rules regardless of URL, content, thresholds or conflicting
+evidence. The decision records the actual feed and group. A discovered RSS link,
+a source hint, or an item from another group does not activate this rule. Mixed
+feed items are deliberately assigned the group kind.

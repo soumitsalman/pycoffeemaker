@@ -7,6 +7,12 @@ from datacollectors.scrapers import AsyncWebScraper, _extract_jsonld_content
 from utils.dates import now
 from utils.fields import ARTICLE_LANGUAGE, CONTENT, LANGUAGE, SUMMARY, TITLE
 
+@pytest.fixture(autouse=True)
+def offline_language_detection(monkeypatch):
+    # These are normalization/classification unit tests, not model download tests.
+    monkeypatch.setattr('ftlangdetect.detect', lambda **kw: {'lang':'en'})
+
+
 _NO_H1 = "<p>Hello <strong>world</strong>. <a href='https://x.com'>link</a></p>"
 _WITH_H1 = "<h1>Article Title</h1><p>First paragraph.</p><ul><li>one</li></ul>"
 _REDDIT_MD = '<div class="md"><p>Self post <em>text</em>.</p></div>'
@@ -157,20 +163,20 @@ def test_jsonld_html_body_is_converted_to_markdown():
 
 
 @pytest.mark.parametrize(("bean", "feed_url", "expected"), [
-    ({"url": "https://www.sec.gov/Archives/edgar/data/123/filing.htm"}, None, "sec_filing"),
-    ({"url": "https://www.govinfo.gov/content/pkg/BILLS-119hr1/html/BILLS-119hr1.htm"}, "https://www.govinfo.gov/rss/bills.xml", "legislative_bill"),
-    ({"url": "https://www.govinfo.gov/content/pkg/USCOURTS-ca2-24-1/html/opinion.htm"}, "https://www.govinfo.gov/rss/uscourts-ca2.xml", "court_opinion"),
-    ({"url": "https://www.congress.gov/public-law/119th-congress/house-bill/1/text"}, None, "enacted_law"),
-    ({"url": "https://www.ecfr.gov/current/title-17/chapter-II"}, None, "regulation"),
-    ({"url": "https://www.federalregister.gov/documents/2026/08/17/example-rule"}, None, "rulemaking_notice"),
-    ({"url": "https://www.supremecourt.gov/opinions/25pdf/24-1_abc1.pdf"}, None, "court_opinion"),
-    ({"url": "https://sam.gov/opp/abc123/view"}, None, "procurement_notice"),
-    ({"url": "https://www.usaspending.gov/award/CONT_AWD_123"}, None, "contract"),
-    ({"url": "https://github.com/acme/notes"}, None, "site"),
-    ({"title": "What a 10-K tells shareholders"}, None, "site"),
-    ({"title": "Acme Reports Second Quarter 2026 Earnings Results"}, None, "site"),
-    ({"title": "Draft legislation for clean energy"}, None, "site"),
-    ({"title": "Acme v. Example Corp. complaint filed"}, None, "site"),
+    ({"url": "https://www.sec.gov/Archives/edgar/data/123/filing.htm"}, None, None),
+    ({"url": "https://www.govinfo.gov/content/pkg/BILLS-119hr1/html/BILLS-119hr1.htm"}, "https://www.govinfo.gov/rss/bills.xml", "legislation_and_regulation"),
+    ({"url": "https://www.govinfo.gov/content/pkg/USCOURTS-ca2-24-1/html/opinion.htm"}, "https://www.govinfo.gov/rss/uscourts-ca2.xml", "legal_case"),
+    ({"url": "https://www.congress.gov/public-law/119th-congress/house-bill/1/text"}, None, "legislation_and_regulation"),
+    ({"url": "https://www.ecfr.gov/current/title-17/chapter-II"}, None, "legislation_and_regulation"),
+    ({"url": "https://www.federalregister.gov/documents/2026/08/17/example-rule"}, None, "legislation_and_regulation"),
+    ({"url": "https://www.supremecourt.gov/opinions/25pdf/24-1_abc1.pdf"}, None, "legal_case"),
+    ({"url": "https://sam.gov/opp/abc123/view"}, None, "procurement"),
+    ({"url": "https://www.usaspending.gov/award/CONT_AWD_123"}, None, "procurement"),
+    ({"url": "https://github.com/acme/notes"}, None, "repository"),
+    ({"title": "What a 10-K tells shareholders"}, None, None),
+    ({"title": "Acme Reports Second Quarter 2026 Earnings Results"}, None, None),
+    ({"title": "Draft legislation for clean energy"}, None, None),
+    ({"title": "Acme v. Example Corp. complaint filed"}, None, None),
 ])
 def test_guess_content_type_uses_authoritative_url_feed_and_text_signals(bean, feed_url, expected):
     # Title-only lawsuit/earnings/legislation mentions are reporting-about-it, not documents.
@@ -181,16 +187,16 @@ def test_guess_content_type_uses_authoritative_url_feed_and_text_signals(bean, f
     ({"title": "Acme product update"}, "blog", "blog"),
     ({"title": "Acme product press release"}, "blog", "blog"),
     ({"content": "This press release announces a product."}, "blog", "blog"),
-    ({"title": "Acme product update"}, "press_release", "press_release"),
+    ({"title": "Acme product update"}, "announcement", "announcement"),
 ])
 def test_guess_content_type_uses_feed_default_after_specific_signals(bean, default_kind, expected):
     # Prose "press release" is not item_release; news defaults are ignored; non-news defaults remain fallbacks.
-    assert guess_content_type(bean, default_kind=default_kind) == expected
+    assert guess_content_type(bean, default_kind=default_kind) is None  # Source defaults are hints only.
 
 
 def test_guess_content_type_detects_research_papers():
     bean = {"url": "https://arxiv.org/abs/2501.00001"}
-    assert guess_content_type(bean) == "research_paper"
+    assert guess_content_type(bean) == "research"
 
 
 def test_scraped_content_reclassifies_a_generic_kind():
@@ -206,7 +212,7 @@ def test_scraped_content_reclassifies_a_generic_kind():
 
     classified = AsyncWebScraper._prep_page_result(None, bean, result)
 
-    assert classified["kind"] == "contract"
+    assert classified["kind"] is None
 
 
 def test_outbound_hacker_news_uses_its_inline_body_for_kind():
@@ -218,7 +224,7 @@ def test_outbound_hacker_news_uses_its_inline_body_for_kind():
         "text": "<p>This Agreement is entered into by and between the parties.</p>",
     }, "blog")
 
-    assert item["kind"] == "contract"
+    assert item["kind"] is None
 
 
 def test_hacker_news_job_type_is_job():
@@ -243,7 +249,7 @@ def test_hacker_news_job_type_is_job():
         {"type": "job", "title": "Show HN: ignored"},
         context=KindContext(origin="hackernews", native_type="job"),
     ) == "job"
-    assert guess_content_type({"type": "job", "title": "Show HN: ignored"}) == "site"
+    assert guess_content_type({"type": "job", "title": "Show HN: ignored"}) is None
 
 
 def test_hacker_news_show_hn_title_is_site():
@@ -255,9 +261,9 @@ def test_hacker_news_show_hn_title_is_site():
         "title": "Show HN: Acme notes",
     }, "blog")
 
-    assert item["kind"] == "site"
-    assert guess_content_type({"title": "Show HN: Acme notes", "url": "https://github.com/acme/notes"}) == "site"
-    assert guess_content_type({"title": "Ask HN: Who is hiring?"}) == "site"
+    assert item["kind"] == "repository"
+    assert guess_content_type({"title": "Show HN: Acme notes", "url": "https://github.com/acme/notes"}) == "repository"
+    assert guess_content_type({"title": "Ask HN: Who is hiring?"}) is None
 
 
 def test_hacker_news_and_reddit_without_outbound_urls_are_posts():
@@ -285,7 +291,7 @@ def test_outbound_reddit_url_uses_guess_content_type():
         "author": "author",
     }, "procurement", "news")
 
-    assert item["kind"] == "procurement_notice"
+    assert item["kind"] == "procurement"
 
 
 def test_strip_tracking_keeps_page_and_drops_share_params():
@@ -343,18 +349,18 @@ def test_prep_rejects_incompatible_redirect():
 def test_release_evidence_is_not_a_prose_substring():
     # Replaces the old news/press-release descriptor tests: a mention is not item_release.
     bean = {"url": "https://example.com/update", "title": "Company issued a press release"}
-    assert guess_content_type(bean, default_kind="news") == "site"
+    assert guess_content_type(bean, default_kind="news") is None
     labeled = {"url": "https://example.com/update", "title": "Press release: Acme ships", "tags": ["press release"]}
-    assert guess_content_type(labeled) == "press_release"
+    assert guess_content_type(labeled) is None  # Leading label alone does not establish a release.
 
 
 @pytest.mark.parametrize(('bean', 'feed', 'expected'), [
-    ({'url': 'https://www.sec.gov/news/statement/x.htm', 'title': 'Press release'}, 'https://www.sec.gov/news/statements.rss', 'official_statement'),
-    ({'url': 'https://www.govinfo.gov/content/pkg/BILLS-1/html/x.htm', 'title': 'Press release'}, 'https://www.govinfo.gov/rss/bills.xml', 'legislative_bill'),
-    ({'url': 'https://www.sec.gov/Archives/edgar/data/1/report', 'title': 'Press release'}, None, 'sec_filing'),
-    ({'domain_name': 'reddit', 'title': 'Press release'}, None, 'blog'),
-    ({'title': 'Podcast episode'}, None, 'blog'),
-    ({'site_name': 'Daily News', 'tags': ['announcement']}, None, 'blog'),
+    ({'url': 'https://www.sec.gov/news/statement/x.htm', 'title': 'Press release'}, 'https://www.sec.gov/news/statements.rss', None),
+    ({'url': 'https://www.govinfo.gov/content/pkg/BILLS-1/html/x.htm', 'title': 'Press release'}, 'https://www.govinfo.gov/rss/bills.xml', 'legislation_and_regulation'),
+    ({'url': 'https://www.sec.gov/Archives/edgar/data/1/report', 'title': 'Press release'}, None, None),
+    ({'domain_name': 'reddit', 'title': 'Press release'}, None, None),
+    ({'title': 'Podcast episode'}, None, None),
+    ({'site_name': 'Daily News', 'tags': ['announcement']}, None, None),
 ])
 def test_rss_precedence(bean, feed, expected):
     assert guess_content_type(bean, feed_url=feed, default_kind='blog') == expected

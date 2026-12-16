@@ -580,7 +580,7 @@ class AsyncWebScraper:
         context = replace(context, schema_types=schema_types, article_sections=article_sections,
             raw_title=result.get("raw_document_title") or result.get("meta_title") or result.get(TITLE) or context.raw_title or bean.get(TITLE),
             raw_site_name=result.get(SITE_NAME) or context.raw_site_name,
-            raw_site_description=result.get(DESCRIPTION) or context.raw_site_description,
+            raw_description=result.get("description") or context.raw_description,
             page_features=tuple(result.get("page_features") or context.page_features),
             original_url=context.original_url or retrieval_url, final_url=result.get("retrieved_url") or retrieval_url,
             canonical_url=meta_url, page_role=result.get("page_role", context.page_role),

@@ -22,23 +22,46 @@
 categories:
 - id: Artificial Intelligence
   description: >-
-    Language models and chatbots. Prompts, tokens, model benchmarks, AI agents, coding
-    assistants, Copilot, Gemini, Claude, and GPT.
+    Artificial intelligence systems learn patterns, generate content, reason through
+    tasks, and act on instructions. Discussion covers large language models, chatbots,
+    prompts, tokens, context windows, model training, fine-tuning, inference,
+    hallucinations, reasoning benchmarks, and alignment. Topics include AI agents,
+    coding assistants, multimodal models, image generation, speech recognition, machine
+    learning methods, training datasets, model weights, and evaluations of accuracy and
+    capability. GPT, Claude, Gemini, Copilot, and open-weight models feature in
+    comparisons of model behavior, reliability, and human interaction.
 - id: Software and Data Engineering
   description: >-
-    Software bug fixes and releases. Windows, browsers, Android, Outlook, VPN client
-    updates, server software, source code, APIs, and developer tools.
+    Building, maintaining, and operating software applications and data systems.
+    Developers discuss source code, programming languages, algorithms, APIs, libraries,
+    frameworks, package dependencies, testing, debugging, version control, and software
+    architecture. Topics include operating system releases, browser features, mobile
+    applications, database queries, data modeling, ETL pipelines, distributed
+    processing, application deployment, observability, and performance tuning. Windows,
+    Android, Linux, developer tools, and server software appear in discussions of
+    application functionality, compatibility, release changes, and engineering
+    practices.
 - id: Computing Infrastructure and Hardware
   description: >-
-    Computing hardware and digital infrastructure. Processors, semiconductors, GPUs,
-    graphics cards, VRAM, ray tracing, DirectX, memory, storage, servers, data centers,
-    cloud platforms, broadband, and mobile networks. GPUs, VRAM, ray tracing, DirectX,
-    semiconductors, data centers, and fiber networks.
+    Processors, semiconductors, graphics cards, and the infrastructure that supplies
+    computing capacity and connectivity. Discussion covers CPU architecture, GPU
+    performance, VRAM, memory bandwidth, storage devices, chip fabrication processes,
+    advanced packaging, and hardware benchmarks. Topics include ray tracing, DirectX,
+    graphics rendering performance, server racks, data center cooling, cloud compute
+    capacity, virtualization infrastructure, and power consumption. Broadband access,
+    fiber networks, mobile networks, routers, network equipment, interconnects, latency,
+    and bandwidth concern the physical and platform foundations of digital services.
 - id: Cybersecurity and Privacy
   description: >-
-    Data breaches, phishing, malware, password theft, and software vulnerabilities that
-    attackers exploit. Stolen passwords, phishing emails, ransomware, account hijacking,
-    and exchange hacks.
+    Protecting digital systems, accounts, and personal information against unauthorized
+    access, surveillance, and exploitation. Discussion covers data breaches, stolen
+    credentials, phishing emails, malware, ransomware, account hijacking, exchange
+    hacks, and software vulnerabilities exploited by attackers. Topics include threat
+    actors, intrusion methods, attack campaigns, security patches, incident response,
+    digital forensics, encryption, authentication, password managers, access controls,
+    and vulnerability disclosure. Privacy discussions examine personal data collection,
+    online tracking, identity exposure, surveillance technologies, consent, and measures
+    that safeguard confidential information.
 - id: Consumer Electronics and Robotics
   description: >-
     Consumer electronics. Smartphones, laptops, tablets, tablet batteries, headphones,
@@ -50,63 +73,153 @@ categories:
     routers, Garmin watches, mirrorless cameras, OLED MacBook preorders, and gift cards.
 - id: Industry and Manufacturing
   description: >-
-    Factory production and industrial manufacturing. CNC mills, injection molding,
-    welders, fabrication shops, additive manufacturing, plant maintenance, and quality
-    control on a mass-production line.
+    Industrial production turns raw materials and components into finished goods at
+    factories and fabrication facilities. Discussion covers production lines, machine
+    tools, CNC machining, injection molding, welding, metalworking, industrial
+    automation, additive manufacturing, and assembly processes. Topics include plant
+    capacity, tooling, factory equipment, process control, production scheduling,
+    industrial maintenance, worker safety on the factory floor, product defects, and
+    quality assurance. Chemical plants, steel mills, refineries, textile mills, and
+    energy equipment production feature in discussions of industrial processes and
+    operational efficiency.
 - id: Economics, Accounting and Finance
   description: >-
-    Inflation, interest rates, central banks, stocks, bonds, ETFs, Bitcoin prices,
-    cryptocurrency exchanges, and banking. Cryptocurrency prices, ETFs, stock markets,
-    and banking.
+    Economic activity, financial markets, and the measurement and management of money.
+    Discussion covers inflation, interest rates, central bank decisions, economic
+    growth, recessions, employment statistics, productivity, public debt, and exchange
+    rates. Financial topics include stocks, bonds, ETFs, investment portfolios, asset
+    valuation, banking, credit, insurance, cryptocurrency prices, and trading on
+    exchanges. Accounting discussions examine financial statements, revenue recognition,
+    expenses, cash flow, balance sheets, audits, taxation, and reporting standards.
+    Investors and analysts assess earnings, liquidity, financial risk, and capital
+    allocation.
 - id: Business Marketing and Employment
   description: >-
-    Companies cutting jobs, hiring workers, executive strategy, and advertising
-    campaigns.
+    How organizations compete, reach customers, manage operations, and employ people.
+    Discussion covers business strategy, entrepreneurship, startups, business models,
+    mergers, acquisitions, executive appointments, corporate restructuring, and company
+    expansion. Marketing topics include advertising campaigns, branding, customer
+    acquisition, sales channels, market research, audience targeting, customer
+    retention, and public relations. Employment discussions examine hiring, layoffs,
+    recruiting, compensation, workplace culture, management practices, remote work,
+    career development, labor negotiations, employee benefits, and relationships between
+    employers and workers.
 - id: Politics and Global Affairs
   description: >-
-    Elections, governments, and wars. Senators, midterms, diplomacy, sanctions, armed
-    forces, airstrikes, and military drone strikes. Elections, midterms, senators, wars,
-    military drone strikes, and armed forces.
+    Political power, government decisions, international relations, and armed conflict.
+    Discussion covers elections, campaigns, voting, political parties, presidents, prime
+    ministers, senators, legislatures, cabinets, and public administration. Topics
+    include diplomatic negotiations, treaties, alliances, sanctions, foreign policy,
+    territorial disputes, national security strategy, and relations between states. War
+    coverage examines military operations, armed forces, weapons deployments,
+    airstrikes, drone strikes, battlefield casualties, ceasefires, and peace talks.
+    Political debates address competing policy agendas, governing coalitions, leadership
+    contests, and the exercise of public authority.
 - id: Law, Crime and Public Safety
   description: >-
-    Police, courts, and crime. Arrests, trials, lawsuits, verdicts, stabbings, raids,
-    and criminal charges. Law, Crime and Public Safety. Lawsuits, criminal trials,
-    police raids, stabbings, arrests, and courtroom verdicts.
+    Legal rules, judicial proceedings, criminal activity, and protection of the public
+    from immediate harm. Discussion covers lawsuits, criminal charges, arrests, police
+    investigations, evidence, trials, verdicts, sentencing, appeals, and settlements.
+    Topics include constitutional interpretation, contracts, liability, legal rights in
+    court, regulatory enforcement, and the work of lawyers, judges, and prosecutors.
+    Public safety discussions examine violent crime, theft, fraud, missing persons,
+    police raids, emergency dispatch, firefighting, rescue operations, and community
+    responses to dangerous incidents.
 - id: Civil Rights, Migration and Society
   description: >-
-    Civil rights, migration, and social inequality. Discrimination, human rights,
-    protests, visas, asylum, refugees, citizenship, immigration rules, poverty, and
-    demographic change.
+    Rights, belonging, population movement, and the social conditions shaping
+    communities. Discussion covers discrimination, equal treatment, racial justice,
+    gender equality, disability access, religious freedom, LGBTQ rights, and human
+    rights. Migration topics include immigration rules, visas, asylum, refugees,
+    citizenship, integration, displacement, and the experiences of migrant communities.
+    Social discussions examine poverty, inequality, demographic change, social mobility,
+    cultural identity, community relations, civic participation, and protest movements
+    seeking recognition or equal access to opportunities, services, and public life.
 - id: Health and Wellness
   description: >-
-    Hospitals, illness, and fitness. Strokes, vaccines, cancer treatment, surgery,
-    exercise, sleep, and recovery.
+    Human health, medical care, and practices that support physical and mental
+    wellbeing. Discussion covers symptoms, diagnosis, illness, cancer, strokes,
+    infectious diseases, vaccines, medications, surgery, clinical trials, and treatment
+    outcomes. Topics include hospitals, patient care, healthcare access, public health,
+    disease prevention, rehabilitation, and recovery. Wellness discussions examine
+    exercise, strength training, nutrition for health, sleep, stress management, mental
+    health conditions, therapy, and healthy aging. Patients, clinicians, and caregivers
+    discuss evidence about health risks, treatment choices, and everyday wellbeing.
 - id: Biology and Biotechnology
   description: >-
-    Biology and biotechnology. Cells, genes, genomes, microbes, physiology, evolution,
-    bioinformatics, synthetic biology, laboratory organisms, and biological
-    manufacturing.
+    Living systems and technologies that investigate or engineer biological processes.
+    Discussion covers cells, genes, genomes, proteins, microbes, physiology, evolution,
+    heredity, and interactions among organisms. Topics include molecular biology, gene
+    expression, DNA sequencing, structural biology, developmental biology, microbiology,
+    neuroscience mechanisms, and bioinformatics. Biotechnology discussions examine
+    CRISPR gene editing, synthetic biology, engineered organisms, cell cultures, protein
+    design, fermentation platforms, and biological manufacturing. Laboratory experiments
+    and biological datasets explain how living systems function and how researchers
+    manipulate them.
 - id: Physical Sciences and Mathematics
   description: >-
-    Materials science, chemical reactions, polymers, and physics demonstrations.
+    The properties of matter, energy, and mathematical structures. Discussion covers
+    mechanics, electromagnetism, thermodynamics, quantum physics, particle physics,
+    optics, and experimental measurements of physical phenomena. Chemistry topics
+    include chemical reactions, catalysts, molecular structures, bonding, polymers,
+    electrochemistry, and analytical methods. Materials science examines crystals,
+    alloys, ceramics, composites, superconductors, and relationships between structure
+    and material properties. Mathematics discussions explore algebra, geometry,
+    calculus, probability, statistics, proofs, equations, and mathematical models used
+    to explain patterns and solve abstract or applied problems.
 - id: Earth, Space, Climate and Environment
   description: >-
-    Climate change, global warming, spaceflight, spaceplanes, astronomy, and natural
-    disasters.
+    Earth systems, the natural environment, and exploration of the universe. Discussion
+    covers climate change, global warming, greenhouse gases, atmospheric measurements,
+    weather patterns, oceans, geology, earthquakes, volcanoes, floods, wildfires, and
+    other natural hazards. Environmental topics include pollution, biodiversity loss,
+    conservation, ecosystems, resource depletion, and environmental restoration. Space
+    discussions examine astronomy, planets, stars, galaxies, cosmology, telescopes,
+    satellites, rockets, spacecraft, spaceplanes, astronaut missions, and planetary
+    exploration. Research explains environmental change, natural processes, celestial
+    objects, and discoveries beyond Earth.
 - id: Agriculture and Food Production
   description: >-
-    Crop harvests, livestock, fertilizers, and farms.
+    Growing crops, raising animals, and producing the food supply. Discussion covers
+    planting, harvests, crop yields, soil fertility, irrigation, fertilizers, pest
+    control, seeds, crop breeding, and farm management. Livestock topics include cattle,
+    poultry, dairy herds, animal feed, herd health, and agricultural husbandry. Topics
+    also include fisheries, aquaculture, orchards, horticulture, greenhouses,
+    agricultural machinery, and precision farming. Food production discussions examine
+    grain milling, dairy processing, meat processing, food preservation, production
+    hygiene, and the effects of weather and farming practices on food output.
 - id: Transportation and Logistics
   description: >-
-    Vehicles and transit. Cars, electric vehicles, motorcycles, e-bikes, ferries,
-    airlines, and freight.
+    Moving people and goods through road, rail, air, and maritime networks. Discussion
+    covers cars, electric vehicles, motorcycles, e-bikes, buses, trains, ferries,
+    airlines, and commercial shipping. Vehicle topics include driving range, charging,
+    fuel efficiency, road testing, fleet operations, and passenger service. Logistics
+    discussions examine freight routes, cargo handling, ports, warehouses, delivery
+    networks, trucking, distribution, last-mile delivery, and shipment delays. Transit
+    planning, traffic congestion, road safety, timetables, and transport accessibility
+    concern how mobility systems function in everyday use.
 - id: Construction, Housing and Real Estate
   description: >-
-    Buildings, construction, and property. Architecture, skyscrapers, bridges, housing
-    construction, rents, mortgages, landlords, tenants, and home affordability.
+    Designing, building, owning, and occupying buildings and property. Discussion covers
+    architecture, housing construction, skyscrapers, bridges, structural engineering,
+    building materials, construction methods, project permits, zoning, and urban
+    development. Housing topics include rents, mortgages, home affordability, property
+    sales, real estate listings, landlords, tenants, leases, and housing supply.
+    Developers, builders, buyers, and residents discuss construction costs, building
+    codes, property maintenance obligations, neighborhood development, commercial
+    premises, and the availability, condition, and use of residential and commercial
+    space.
 - id: Education and Humanities
   description: >-
-    University exams, homework, admissions, and classroom teaching.
+    Learning, teaching, scholarship, and interpretation of human thought and history.
+    Education discussions cover schools, universities, admissions, tuition, exams,
+    homework, curricula, classroom teaching, assessment, student support, vocational
+    training, and educational attainment. Teachers and students examine learning
+    methods, literacy, academic skills, and access to education. Humanities topics
+    include history, philosophy, ethics, languages, linguistics, archaeology, religious
+    studies, literary scholarship, and interpretation of historical texts and artifacts.
+    Discussions explore ideas, arguments, cultural traditions, and the evidence used to
+    understand human experience.
 - id: Sports and Recreation
   description: >-
     Sports results and recreational games. Formula 1, Grand Prix, world champions,
@@ -116,19 +229,47 @@ categories:
     PlayStation Plus, World of Warcraft, Diablo, and Steam games.
 - id: Arts, Culture, Media and Entertainment
   description: >-
-    Movies, television, music, books, and celebrities. Films, series, actors, albums,
-    novels, theater, journalism about entertainment, and media criticism. Movies,
-    television series, Netflix, actors, concerts, and entertainment news.
+    Creative works, performance, cultural expression, and the media through which
+    audiences experience them. Discussion covers films, television series, streaming
+    shows, music, albums, concerts, novels, theater, visual art, photography, and
+    exhibitions. Topics include actors, directors, musicians, authors, celebrities,
+    creative techniques, artistic movements, reviews, awards, festivals, and audience
+    reception. Media discussions examine journalism, broadcasting, publishing,
+    entertainment programming, representation, fandom, and criticism. Audiences and
+    creators discuss stories, performances, aesthetics, cultural significance, and the
+    production and distribution of creative work.
 - id: Food, Dining and Travel
   description: >-
-    Espresso machines, drip coffee makers, chefs, and vacation travel. Espresso
-    machines, coffee makers, camping trips, and restaurants.
+    Preparing and enjoying food and drink, eating out, and visiting places for leisure.
+    Discussion covers recipes, ingredients, cooking techniques, baking, chefs,
+    restaurants, menus, cuisines, coffee brewing, espresso machines, drip coffee makers,
+    and tasting experiences. Travel topics include vacation destinations, itineraries,
+    sightseeing, hotels, resorts, cruises, camping trips, local attractions, and visitor
+    experiences. Diners and travelers discuss flavors, hospitality, accommodation,
+    destination guides, meal preparation, and practical choices involved in planning an
+    enjoyable meal, outing, or holiday.
 - id: Fashion, Beauty and Consumer Affairs
   description: >-
-    Clothing, outfits, what to wear, skincare, and wardrobe styling.
+    Personal appearance, clothing choices, beauty routines, and everyday consumer
+    experiences. Discussion covers outfits, wardrobe styling, dresses, footwear,
+    accessories, fashion trends, designers, cosmetics, makeup techniques, skincare,
+    haircare, grooming, and fragrance. Shoppers compare fit, fabric, finish,
+    ingredients, durability, and value when selecting apparel and beauty products.
+    Consumer affairs topics include product labeling, misleading sales claims, shopping
+    experiences, return policies, warranties, refunds, customer complaints, and consumer
+    protection. Discussions examine personal style, beauty practices, and fair treatment
+    of people buying goods and services.
 - id: Home, Family and Pets
   description: >-
-    Parenting, pets, family routines, decorating, and living in a tiny house.
+    Everyday domestic life, family relationships, and caring for companion animals.
+    Discussion covers parenting, child development, childcare, household routines,
+    family communication, relationships, caregiving, and balancing responsibilities at
+    home. Domestic topics include decorating, furniture arrangement, cleaning,
+    organizing, small-space living, tiny-house lifestyles, household chores, and
+    practical home comfort. Pet discussions examine dogs, cats, and other companion
+    animals, adoption, feeding, grooming, training, behavior, veterinary visits, and
+    animal companionship. Families and pet owners share experiences and practical advice
+    about daily care and living together.
 
 sentiments:
 - id: highly positive
@@ -151,3 +292,171 @@ ideologies:
   description: Explicitly centrist, moderate, bipartisan, nonpartisan, or pragmatic middle-ground political direction. Use when the content advocates compromise or cross-party agreement, or supports a clearly centrist policy position. Balanced reporting that does not endorse a political direction is undetermined, not center.
 - id: undetermined
   description: Non-political or undeterminable political direction. Includes factual or descriptive reporting without advocacy, political-adjacent topics without a clear endorsed position, and ambiguous, mixed, satirical, incomplete, or context-poor content. Avoid ideology inference from person, outlet, country, demographic group, or isolated keywords.
+
+# CK-002/CK-017: canonical document kinds from utils/kinds.py.
+# This is purposefully a subset of utils/kinds.py for content whose content_type is not being fixed during collection time.
+# These descriptions represent the primary document's form and purpose, not topic.
+# Embed description only; IDs must remain the canonical stored kind values.
+# URL/source force policies belong to the deterministic collector, not semantic prototypes.
+# The current setup generator does not yet consume this section.
+content_types:
+- id: site
+  # General page identity; unresolved evidence is not this class.
+  description: >-
+    Website homepage, organization overview, about us page, contact information,
+    privacy policy, terms of service, account sign-in page, navigation directory,
+    resource index, archive listing and general landing page. Introduces the site,
+    its people, services, mission or sections and helps visitors navigate.
+- id: news
+  # Reporting about another document or event remains news.
+  description: >-
+    News report covering a recent occurrence, public development or investigation.
+    A journalist reports what happened, when and where, identifies the people and
+    organizations involved, attributes statements to sources, quotes interviews,
+    and provides factual context, verified findings and updates to an ongoing story.
+- id: blog
+  # Includes opinion/review/analysis/tutorial; maintained reference is documentation.
+  description: >-
+    Authored blog article, personal essay, newsletter, opinion column, review,
+    commentary, analysis or tutorial. The writer explains an idea, shares an
+    experience, evaluates something, develops an argument or teaches a technique
+    through examples and step-by-step explanations in an editorial article.
+- id: offering
+  # Product/service marketing; repository/package identity is repository.
+  description: >-
+    Commercial product or service detail page. Describes a product, application,
+    subscription or professional service, its features, specifications, benefits,
+    pricing plans, availability, delivery and service scope. Invites customers to
+    buy, subscribe, book a service, start a trial, request a demo or contact sales.
+- id: procurement
+  # Original solicitation/agreement/award, rather than editorial coverage.
+  description: >-
+    Procurement solicitation, request for proposals, request for information,
+    request for quotation, request for qualifications, invitation to tender,
+    contract notice, signed contract or award notice. Identifies the issuing buyer,
+    required goods or services, scope of work, eligibility, evaluation criteria,
+    submission instructions, response deadline, selected supplier or contract terms.
+- id: financial_report
+  # SEC-native filings use sec_filing; reporting articles use news.
+  description: >-
+    Issuer financial statements, annual financial report, quarterly results or
+    earnings release. Presents the organization's reporting period, revenue,
+    operating expenses, profit, net income, earnings per share, cash flows,
+    balance sheet, consolidated accounts, management discussion and financial outlook.
+- id: sec_filing
+  description: >-
+    SEC EDGAR filing or filing detail page with issuer name, CIK, accession number,
+    form type, filing date and associated exhibits. Forms include 10-K annual
+    reports, 10-Q quarterly reports, 8-K current reports, registration statements,
+    proxy statements and ownership disclosures submitted to the Securities and
+    Exchange Commission.
+- id: announcement
+  # Specialized issuer earnings documents use financial_report.
+  description: >-
+    Issued press release, official statement, public announcement or project
+    release notice. The issuing organization announces a launch, appointment,
+    partnership, milestone, availability, policy position or organizational update
+    in its own voice, often with a release date, spokesperson quotation,
+    organizational background and media contact details.
+- id: legal_case
+  # Primary case record/document, not journalistic case coverage.
+  description: >-
+    Judicial or administrative case document, court docket, lawsuit complaint,
+    petition, motion, court order, opinion, judgment, settlement or case-specific
+    enforcement action. Identifies parties, court or tribunal, case number,
+    allegations, procedural history, requested relief, legal reasoning or disposition
+    in a specific adjudicative proceeding. EXCLUDE: journalistic case coverage.
+- id: legislation_and_regulation
+  # Generally applicable legal instruments and legislative proceedings.
+  description: >-
+    Legislative bill, proposed law, enacted statute, regulation, proposed rule,
+    rulemaking notice, legislative record or hearing transcript. An authorized
+    legislature or regulator establishes, amends, considers or explains generally
+    applicable legal requirements, statutory provisions, public comment periods,
+    effective dates and legislative or regulatory proceedings.
+- id: government_report
+  # Government authorship alone does not establish report form.
+  description: >-
+    Government agency report, public audit, official study, policy evaluation,
+    statistical publication or government budget document. Presents an issuing
+    public body's findings, methodology, public program performance, recommendations,
+    expenditure estimates, appropriations proposals, revenue forecasts and budget tables.
+- id: research
+  # Dataset access pages are repository; commentary is blog.
+  description: >-
+    Original scholarly paper, research preprint, substantive whitepaper or paper
+    abstract page. Presents a research question, authors, abstract, background,
+    methods, experiments, evidence, results, limitations and conclusions, with
+    citations, references, publication venue or a structured technical investigation. EXCLUDE: dataset access pages and commentary.
+- id: documentation
+  description: >-
+    Maintained technical documentation, user manual, API reference, installation
+    guide, configuration guide, factual reference or glossary. Organized by tasks,
+    concepts or reference entries with commands, parameters, return values,
+    definitions, usage examples, troubleshooting instructions and versioned guidance.
+- id: repository
+  description: >-
+    Software repository, package release or structured dataset publication and
+    access page. Contains project or dataset identity, source files, README,
+    releases, versions, license, installation commands, dependencies, download or
+    clone instructions, data schema, columns, collection methodology and access links.
+- id: game
+  # Game reviews and industry reporting retain editorial kinds.
+  description: >-
+    Newspaper or magazine article specified word games, puzzles, crosswords or lottery results. EXCLUDE: game reviews and industry reporting.
+- id: horoscope
+  description: >-
+    Horoscope, zodiac forecast, tarot, birth signs, natal charts or occult reading. 
+    Addresses star alignment during birth, suggests predictions or guidance about relationships, work, health, fortune and personal circumstances
+    without providing extensive numerical and statistical analysis.
+- id: job
+  # Specific vacancy; a careers index is site.
+  description: >-
+    Individual job opening with a role title, hiring employer, work location or
+    remote arrangement, responsibilities, required qualifications, skills,
+    experience, compensation, benefits, employment type and instructions or a
+    form for submitting a job application.
+- id: event_information
+  # Event attendance/details; coverage of an event remains editorial.
+  description: >-
+    Specific conference, webinar, meetup, concert, workshop, exhibition or other
+    event detail page. Identifies the event name, organizer, date, start and end
+    times, time zone, physical venue or online attendance link, speakers,
+    agenda, ticket prices, registration deadline and attendance instructions.
+# EXPLICITLY EXCLUDING the following content types since they can be classified during collection time
+# - id: post
+#   # Individual social/forum item; classify the primary media separately when applicable.
+#   description: >-
+#     Individual social media post, microblog status, forum topic, discussion reply
+#     or community thread. A user shares an update, observation, question or short
+#     opinion with a username, post timestamp, replies, reactions, reposts and
+#     conversational exchanges between participants.
+# - id: podcast
+#   # Episode identity takes precedence over its audio/video representation.
+#   description: >-
+#     Individual podcast episode and episode detail page. Names the show, episode
+#     title or number, hosts and guests, publication date and duration, with a
+#     listening player, episode audio or video, show notes, transcript, chapter
+#     timestamps and discussion of the episode's topics.
+# - id: image
+#   # Primary image item; illustrative images do not classify a containing article.
+#   description: >-
+#     Individual photograph, artwork, illustration, comic or image detail page.
+#     Presents the visual work as the main item with its title, caption, artist or
+#     photographer, creation date, dimensions, visual description, attribution,
+#     image download and gallery navigation.
+# - id: video
+#   # Standalone recording; established podcast episodes use podcast.
+#   description: >-
+#     Standalone video, recorded presentation, lecture, demonstration, film or video
+#     detail page. Presents a primary video player or recording link, title,
+#     creator or speaker, runtime, publication date, recording description,
+#     chapters, captions and transcript.
+# - id: audio
+#   # Standalone recording/stream; established podcast episodes use podcast.
+#   description: >-
+#     Standalone audio recording, song, music track, DJ mix, live radio stream or
+#     audio detail page. Presents a primary listening player, recording title,
+#     artist or performer, duration, release date, tracklist, audio credits,
+#     recording description and streaming or download access.
+

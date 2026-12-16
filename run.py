@@ -78,9 +78,9 @@ if __name__ == "__main__":
         )
 
     elif mode == "EMBEDDER":
-        from workers.analyzerorch import Embedder
+        from workers.classificationworker import ClassificationWorker
 
-        Embedder(
+        ClassificationWorker(
             cache=cache,
             model_path=os.environ["EMBEDDER_PATH"],
             context_len=int(
@@ -90,6 +90,7 @@ if __name__ == "__main__":
             category=f"{CURR_DIR}/factory/categories.parquet",
             sentiment=f"{CURR_DIR}/factory/sentiments.parquet",
             ideology=f"{CURR_DIR}/factory/ideologies.parquet",
+            kind=f"{CURR_DIR}/factory/content_types.parquet",
         ).run()
 
     elif mode == "CLUSTERING":

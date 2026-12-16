@@ -1,22 +1,419 @@
-# CK-013/CK-017-PODCAST/CK-017-IMAGE: scoped mappings reviewed against
-# examples/classified-items.json on 2026-12-09; native detail routes supply
-# identity even when page_role/schema/body extraction is unavailable.
+# CK-020/021: source evidence capped at 2; force rules follow ordered publication identities.
+version: 2
+patterns:
+- id: blog_route
+  kind: blog
+  fields: &id001
+  - url
+  - rss_feed
+  - base_url
+  family: source
+  points: 2
+  path_regex: /(?:blog|blogs)(?:/|$)
+- id: blog_host
+  kind: blog
+  fields: *id001
+  family: source
+  points: 2
+  host_regex: (?:^blog\.|\.blog$|\.substack\.com$|\.bearblog\.dev$)
+- id: blog_description
+  kind: blog
+  fields:
+  - site_name
+  - description
+  family: source
+  points: 2
+  text_regex: \b(?:blog|newsletter|personal journal)\b
+- id: release_route
+  kind: announcement
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: (?:^|[/_.-])(?:press[-_]?releases?|news[-_]?releases?|statements)(?:[/_.-]|$)
+- id: release_description
+  kind: announcement
+  fields:
+  - site_name
+  - description
+  family: source
+  points: 2
+  text_regex: \b(?:press releases?|news releases?|official statements?)\b
+- id: documentation_route
+  kind: documentation
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: /(?:docs?|glossary|reference|manual)(?:/|$)
+- id: documentation_host
+  kind: documentation
+  fields: *id001
+  family: source
+  points: 2
+  host_regex: ^(?:docs?|glossary)\.
+- id: documentation_description
+  kind: documentation
+  fields:
+  - site_name
+  - description
+  family: source
+  points: 2
+  text_regex: \b(?:documentation|API reference|glossary)\b
+- id: reporting_description
+  kind: news
+  fields:
+  - site_name
+  - description
+  family: source
+  points: 2
+  text_regex: \b(?:newspaper|news agency|breaking news|latest news)\b
+- id: reporting_hosts
+  kind: news
+  fields: *id001
+  family: source
+  points: 2
+  hosts:
+  - www.cnbc.com
+  - www.cnn.com
+  - edition.cnn.com
+  - www.bbc.com
+  - www.bbc.co.uk
+- id: podcast_route
+  kind: podcast
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: (?:^|[/_.-])(?:podcasts?|episodes)(?:[/_.-]|$)
+- id: podcast_description
+  kind: podcast
+  fields:
+  - site_name
+  - description
+  family: source
+  points: 2
+  text_regex: \bpodcasts?\b
+- id: job_route
+  kind: job
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: (?:^|[/_.-])(?:jobs|vacancies)(?:[/_.-]|$)
+- id: repository_route
+  kind: repository
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: /(?:datasets|packages|project)/[^/]+
+- id: repository_platform
+  kind: repository
+  fields: *id001
+  family: source
+  points: 2
+  hosts:
+  - github.com
+  - pypi.org
+  - huggingface.co
+  - www.kaggle.com
+- id: game_route
+  kind: game
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: /(?:games|puzzles|crosswords|lottery)(?:/|$)
+- id: horoscope_route
+  kind: horoscope
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: /(?:horoscopes?|astrology|zodiac)(?:/|$)
+- id: procurement_route
+  kind: procurement
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: /(?:procurement|tenders|solicitations|opportunities|contracts|awards)(?:/|$)
+- id: financial_route
+  kind: financial_report
+  fields: *id001
+  family: source
+  points: 2
+  path_regex: /(?:earnings|financial-results|financial-reports)(?:/|$)
+- id: govinfo_law_feed
+  kind: legislation_and_regulation
+  fields:
+  - rss_feed
+  family: source
+  points: 2
+  hosts:
+  - www.govinfo.gov
+  - govinfo.gov
+  path_regex: /rss/(?:bills(?:-enr)?|plaw|statute|uscode|cfr|fr|chrg|crec|crecb|hjournal|sjournal)\.xml$
+- id: govinfo_case_feed
+  kind: legal_case
+  fields:
+  - rss_feed
+  family: source
+  points: 2
+  hosts:
+  - www.govinfo.gov
+  - govinfo.gov
+  path_regex: /rss/(?:uscourts-[a-z0-9]+|usreports)\.xml$
+- id: govinfo_report_feed
+  kind: government_report
+  fields:
+  - rss_feed
+  family: source
+  points: 2
+  hosts:
+  - www.govinfo.gov
+  - govinfo.gov
+  path_regex: /rss/(?:budget|erp|gaoreports|crpt|cprt)\.xml$
+- id: sec_filing_archive
+  kind: sec_filing
+  fields:
+  - url
+  family: source
+  points: 2
+  hosts:
+  - www.sec.gov
+  - sec.gov
+  path_regex: /Archives/edgar/data/\d+/[\d-]+/[^/]+\.(?:htm|html|txt|xml)$
+- id: sec_case_feed
+  kind: legal_case
+  fields:
+  - rss_feed
+  family: source
+  points: 2
+  hosts:
+  - www.sec.gov
+  - sec.gov
+  path_regex: /enforcement-litigation/(?:administrative-proceedings|litigation-releases)/rss$
+- id: podcast_feed_platform
+  kind: podcast
+  fields:
+  - rss_feed
+  family: source
+  points: 2
+  host_regex: (?:\.libsyn\.com$|^(?:feeds|rss)\.simplecast\.com$|^rss\.art19\.com$)
 rules:
-  - id: relay_radar_episode_v1
-    hosts: [relay.fm]
-    kind: podcast
-    path_regex: '/radar/[0-9]+/?'
-    reviewed_on: 2026-12-09
+- id: relay_radar_episode_v1
+  match:
+    hosts:
+    - relay.fm
+    path_regex: /radar/[0-9]+/?
+  hint: podcast
+  reviewed_on: '2026-12-09'
+  rationale: Reviewed detail route; scored hint, not unconditional assignment.
+- id: se_radio_episode_v1
+  match:
+    hosts:
+    - se-radio.net
+    path_regex: /(?:[0-9]{4}/(?:0[1-9]|1[0-2])/)?(?:se-radio-|episode-)[0-9]+-[A-Za-z0-9_-]+/?
+  hint: podcast
+  reviewed_on: '2026-12-09'
+  rationale: Reviewed detail route; scored hint, not unconditional assignment.
+- id: bookofshapes_pattern_item_v1
+  match:
+    hosts:
+    - bookofshapes.com
+    path_regex: /patterns/[A-Za-z0-9_-]+/?
+  hint: image
+  reviewed_on: '2026-12-09'
+  rationale: Reviewed detail route; scored hint, not unconditional assignment.
+- id: fragmented_podcast_feed
+  match:
+    rss_feeds:
+    - https://feeds.simplecast.com/LpAGSLnY
+  force: podcast
+  reviewed_on: '2026-12-15'
+  rationale: 'Reviewed live feed self-description identifies the podcast; five recent
+    entries are episode/interview material. Evidence: .cache/collector/content-kind-triage/live/2b4f3abcd9ad120140a994d3bd99cbc6f252c7170d178b63af58845ea039160b.json'
+- id: hanselminutes_podcast_feed
+  match:
+    rss_feeds:
+    - https://feeds.simplecast.com/gvtxUiIf
+  force: podcast
+  reviewed_on: '2026-12-15'
+  rationale: 'Reviewed live feed self-description identifies the podcast; five recent
+    entries are episode/interview material. Evidence: .cache/collector/content-kind-triage/live/f5a82056f7b951e84a6c026447d7ad8893f7ec61f17ed71ba83fb6e9198456c0.json'
+- id: android_authority_podcast_feed
+  match:
+    rss_feeds:
+    - https://androidauthority.libsyn.com/rss
+  force: podcast
+  reviewed_on: '2026-12-15'
+  rationale: 'Reviewed live feed self-description identifies the podcast; five recent
+    entries are episode/interview material. Evidence: .cache/collector/content-kind-triage/live/88ddac3bea7e865f8de0f2f0bd45ca08d3f5c51d1be55c9cba8ef2353f08e304.json'
+- id: cnbc_us_news_feed
+  match:
+    rss_feeds:
+    - https://www.cnbc.com/id/100003114/device/rss/rss.html
+  force: news
+  reviewed_on: '2026-12-15'
+  rationale: 'Explicit news-feed policy, supported by publisher/feed identity and
+    five reviewed reporting entries. Analytical reporting within this configured feed
+    remains news. Evidence: .cache/collector/content-kind-triage/live/a25f73735963d64a743405c665d1f9a7808683f83ccc83561395d3e93e064754.json'
+- id: cnbc_international_news_feed
+  match:
+    rss_feeds:
+    - https://www.cnbc.com/id/100727362/device/rss/rss.html
+  force: news
+  reviewed_on: '2026-12-15'
+  rationale: 'Explicit news-feed policy, supported by publisher/feed identity and
+    five reviewed reporting entries. Analytical reporting within this configured feed
+    remains news. Evidence: .cache/collector/content-kind-triage/live/75e1d84fca2f4528267452a7c301d83d937958137841d002c1b232c6c0fb8f46.json'
+- id: bbc_politics_news_feed
+  match:
+    rss_feeds:
+    - http://feeds.bbci.co.uk/news/politics/rss.xml
+  force: news
+  reviewed_on: '2026-12-15'
+  rationale: 'Explicit news-feed policy, supported by publisher/feed identity and
+    five reviewed reporting entries. Analytical reporting within this configured feed
+    remains news. Evidence: .cache/collector/content-kind-triage/live/e1c960f890d26f37405082a382b87c146a6b0bdbe8536dcd7625ca228e941be3.json'
 
-  - id: se_radio_episode_v1
-    hosts: [se-radio.net]
-    kind: podcast
-    # Both dated episode routes and the two observed undated se-radio routes.
-    path_regex: '/(?:[0-9]{4}/(?:0[1-9]|1[0-2])/)?(?:se-radio-|episode-)[0-9]+-[A-Za-z0-9_-]+/?'
-    reviewed_on: 2026-12-09
-
-  - id: bookofshapes_pattern_item_v1
-    hosts: [bookofshapes.com]
-    kind: image
-    path_regex: '/patterns/[A-Za-z0-9_-]+/?'
-    reviewed_on: 2026-12-09
+- id: user_reviewed_blog_publishers_20261215
+  match:
+    hosts:
+    - heyuan110.com
+    - www.heyuan110.com
+    - dancemagazine.com
+    - www.dancemagazine.com
+    - oliviagallucci.com
+    - www.oliviagallucci.com
+    - cheezburger.com
+    - www.cheezburger.com
+    - alexdremov.me
+    - www.alexdremov.me
+    - literatemachine.com
+    - www.literatemachine.com
+    - alvistor.com
+    - www.alvistor.com
+    - samihonkonen.com
+    - www.samihonkonen.com
+    - plainfinance.net
+    - www.plainfinance.net
+    - startupcan.ca
+    - www.startupcan.ca
+    - technostatecraft.com
+    - www.technostatecraft.com
+    - relyonhorror.com
+    - www.relyonhorror.com
+    - shadowfacts.net
+    - www.shadowfacts.net
+    - tker.co
+    - www.tker.co
+    - sleepingrobots.com
+    - www.sleepingrobots.com
+    - bemyeyes.com
+    - www.bemyeyes.com
+    - worldlypartners.com
+    - www.worldlypartners.com
+    - seanreilly.net
+    - www.seanreilly.net
+    - marieclaire.com
+    - www.marieclaire.com
+    - wezm.net
+    - www.wezm.net
+    - coptic-magic.phil.uni-wuerzburg.de
+    - www.coptic-magic.phil.uni-wuerzburg.de
+    - murathepeyiler.com
+    - www.murathepeyiler.com
+    - life.com
+    - www.life.com
+    - codedge.de
+    - www.codedge.de
+    - stephenfollows.com
+    - www.stephenfollows.com
+    - alexkolchinski.com
+    - www.alexkolchinski.com
+    - boxofsmallthings.com
+    - www.boxofsmallthings.com
+    - eco3min.fr
+    - www.eco3min.fr
+    - cjbackman.com
+    - www.cjbackman.com
+    - lifehacker.com
+    - www.lifehacker.com
+    - daily-philosophy.com
+    - www.daily-philosophy.com
+    - rubick.com
+    - www.rubick.com
+    - thedailybeast.com
+    - www.thedailybeast.com
+  force: blog
+  reviewed_on: '2026-12-15'
+  rationale: Publisher classifications explicitly supplied by the user; CK-021 homepage,
+    social, blog and release identities take precedence.
+- id: user_reviewed_news_publishers_20261215
+  match:
+    hosts:
+    - inc42.com
+    - www.inc42.com
+    - thezimbabwemail.com
+    - www.thezimbabwemail.com
+    - tomshardware.com
+    - www.tomshardware.com
+    - thestreet.com
+    - www.thestreet.com
+    - khabaronline.ir
+    - www.khabaronline.ir
+    - wptv.com
+    - www.wptv.com
+    - aeroxplorer.com
+    - www.aeroxplorer.com
+    - theweather.com
+    - www.theweather.com
+    - www.axios.com
+    - www.theatlantic.com
+    - axios.com
+    - engadget.com
+    - www.engadget.com
+    - theatlantic.com
+    - mashable.com
+    - www.mashable.com
+    - theguardian.com
+    - www.theguardian.com
+    - theverge.com
+    - www.theverge.com
+    - thenextweb.com
+    - www.thenextweb.com
+    - cnbc.com
+    - www.cnbc.com
+    - foxnews.com
+    - www.foxnews.com
+    - cnn.com
+    - www.cnn.com
+    - bbc.com
+    - www.bbc.com
+    - thehill.com
+    - www.thehill.com
+    - thedailywire.com
+    - www.thedailywire.com
+    - theepochtimes.com
+    - www.theepochtimes.com
+    - theepochtimes.com
+    - nytimes.com
+    - www.nytimes.com
+  force: news
+  reviewed_on: '2026-12-15'
+  rationale: Publisher classifications explicitly supplied by the user; CK-021 homepage,
+    social, blog and release identities take precedence.
+- id: user_openclassactions_news_20261215
+  match:
+    hosts:
+    - openclassactions.org
+    - www.openclassactions.org
+    path_prefix: /news/
+  force: legal_case
+  reviewed_on: '2026-12-15'
+  rationale: User-specified legal-case coverage section; /blog/ remains blog under
+    CK-021.
+- id: user_pypy_posts_20261215
+  match:
+    hosts:
+    - pypy.org
+    - www.pypy.org
+    path_prefix: /posts
+  force: announcement
+  reviewed_on: '2026-12-15'
+  rationale: User-specified project announcements section.
