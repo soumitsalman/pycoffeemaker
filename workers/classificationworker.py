@@ -101,9 +101,6 @@ class ClassificationWorker:
                 tags = normalize_tags(labels[index])
                 if tags: pack[key] = tags[0]
 
-            from icecream import ic
-            ic(bean.get(SITE_NAME), bean.get(BASE_URL), bean.get(URL), bean.get(TITLE), pack)
-
             # adjust kind if missing
             if not bean.get(KIND):
                 bean[KIND] = pack.get(KIND)
