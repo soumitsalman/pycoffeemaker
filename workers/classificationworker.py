@@ -8,38 +8,13 @@ from sklearn.neighbors import NearestNeighbors
 from nlp import EmbedderBase, create_embedder, is_cuda_oom, normalize_tags
 from processingcache import StateCacheBase
 from utils import VECTOR_LEN, date_str
-from utils.fields import BASE_URL, CLASSIFICATIONS, CONTENT, CREATED, EMBEDDING, IDEOLOGY, KIND, SITE_NAME, TITLE, URL
-from utils.kinds import BLOG, NEWS, POST, PODCAST, ANNOUNCEMENT, RESEARCH
+from utils.fields import BASE_URL, CLASSIFICATIONS, CONTENT, CREATED, EMBEDDING, SITE_NAME, TITLE, URL
 from utils.logs import get_logger, log_runtime
 from .cacheops import decache_beans, encache_beans
 from .states import COLLECTED, EMBEDDED
 
 log = get_logger("analyzerworker")
 BATCH_SIZE = int(os.getenv("BATCH_SIZE", os.cpu_count()))
-
-# Ideology is retained only for categories that can contain political or
-# policy-focused content. Keep these IDs aligned with nlp.models.CATEGORIES_LIST.
-IDEOLOGY_ELIGIBLE_CATEGORIES = frozenset(normalize_tags([
-    "Artificial Intelligence",
-    "Computing Infrastructure and Hardware",
-    "Cybersecurity and Privacy",
-    "Industry and Manufacturing",
-    "Economics, Accounting and Finance",
-    "Business Marketing and Employment",
-    "Politics and Global Affairs",
-    "Law, Crime and Public Safety",
-    "Civil Rights, Migration and Society",
-    "Health and Wellness",
-    "Earth, Space, Climate and Environment",
-    "Agriculture and Food Production",
-    "Transportation and Logistics",
-    "Construction, Housing and Real Estate",
-    "Education and Humanities",
-    "Arts, Culture, Media and Entertainment",
-    "Fashion, Beauty and Consumer Affairs",
-]))
-
-IDEOLOGY_ELIGIBLE_KINDS = frozenset([NEWS, BLOG, POST, PODCAST, ANNOUNCEMENT, RESEARCH])
 
 class ClassificationWorker:
     cache: StateCacheBase
@@ -87,31 +62,18 @@ class ClassificationWorker:
     def classify_beans(self, beans: list[dict], updates: list[dict]):
         if not self.classifications or not updates:
             return updates
-        beans_by_url = {bean[URL]: bean for bean in beans}
         embeddings = [update[EMBEDDING] for update in updates]
         labels_by_key = {
             key: self._label_batch_search(index_pack, embeddings)
             for key, index_pack in self.classifications.items()
         }
         for index, update in enumerate(updates):
-            bean = beans_by_url.get(update[URL], {})
             pack = {}
             for key, labels in labels_by_key.items():
                 # NOTE: normalize tags will remove items marked as `undetermined` if it exists in classification labels
                 tags = normalize_tags(labels[index])
                 if tags: pack[key] = tags[0]
 
-            # adjust kind if missing
-            if not bean.get(KIND):
-                bean[KIND] = pack.get(KIND)
-
-            # adjust ideology
-            if not all((
-                bean.get(KIND) in IDEOLOGY_ELIGIBLE_KINDS,
-                pack.get("category") in IDEOLOGY_ELIGIBLE_CATEGORIES,
-            )):
-                pack.pop(IDEOLOGY, None)           
-            
             update[CLASSIFICATIONS] = pack            
         return updates
 

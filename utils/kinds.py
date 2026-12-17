@@ -143,3 +143,30 @@ AUDIO = "audio"
 # Context: Event identity, schedule and venue/online attendance information.
 # Future tags: conference, webinar, meetup, concert
 EVENT_INFORMATION = "event_information"
+
+
+VALID_KINDS = [
+    SITE,
+    NEWS,
+    BLOG,
+    POST,
+    OFFERING,
+    PROCUREMENT,
+    FINANCIAL_REPORT,
+    SEC_FILING,
+    ANNOUNCEMENT,
+    LEGAL_CASE,
+    LEGISLATION_AND_REGULATION,
+    GOVERNMENT_REPORT,
+    RESEARCH,
+    DOCUMENTATION,
+    REPOSITORY,
+    GAME,
+    HOROSCOPE,
+    JOB,
+    PODCAST,
+    IMAGE,
+    VIDEO,
+    AUDIO,
+    EVENT_INFORMATION,
+]

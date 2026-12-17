@@ -17,7 +17,7 @@ from pycupboard.pgcupboard import Cupboard
 from pycupboard.models import Sip, Source, CAFECITO_SOURCE_ID
 from utils import generate_uuid
 from utils.dates import usable_created
-from utils.kinds import BLOG, NEWS, PODCAST, POST, RESEARCH, DOCUMENTATION
+from utils.kinds import BLOG, NEWS, PODCAST, POST, RESEARCH, DOCUMENTATION, ANNOUNCEMENT, VALID_KINDS
 from .states import *
 from datacollectors.content_kind.procurement import SUBTYPE_TAGS
 from nlp import merge_lists, normalize_tags
@@ -26,6 +26,31 @@ from icecream import ic
 log = get_logger("porterworker")
 
 BATCH_SIZE = int(os.getenv('BATCH_SIZE', 512))
+
+# Ideology is retained only for categories that can contain political or
+# policy-focused content. Keep these IDs aligned with nlp.models.CATEGORIES_LIST.
+# NOTE: temporarily disabling category based ideology eligibility
+# IDEOLOGY_ELIGIBLE_CATEGORIES = frozenset([
+#     "artificial_intelligence",
+#     "computing_infrastructure_and_hardware",
+#     "cybersecurity_and_privacy",
+#     "industry_and_manufacturing",
+#     "economics_accounting_and_finance",
+#     "business_marketing_and_employment",
+#     "politics_and_global_affairs",
+#     "law_crime_and_public_safety",
+#     "civil_rights_migration_and_society",
+#     "health_and_wellness",
+#     "earth_space_climate_and_environment",
+#     "agriculture_and_food_production",
+#     "transportation_and_logistics",
+#     "construction_housing_and_real_estate",
+#     "education_and_humanities",
+#     "arts_culture_media_and_entertainment",
+#     "fashion_beauty_and_consumer_affairs",
+# ])
+
+IDEOLOGY_ELIGIBLE_KINDS = frozenset([NEWS, BLOG, POST, PODCAST, ANNOUNCEMENT, RESEARCH])
 
 class BeansackPorter:
     cache: AsyncStateCacheBase
@@ -50,9 +75,17 @@ class BeansackPorter:
             if classification_pack := bean.pop(CLASSIFICATIONS, None):
                 bean[CATEGORIES] = [classification_pack['category']]
                 bean[SENTIMENTS] = [classification_pack['sentiment']]
-                if ideology := classification_pack.get(IDEOLOGY): bean[IDEOLOGY] = ideology
+                if not bean.get(KIND):
+                    predicted_kind = classification_pack.get(KIND)
+                    if predicted_kind in VALID_KINDS:
+                        bean[KIND] = predicted_kind
+                if bean.get(KIND) in IDEOLOGY_ELIGIBLE_KINDS:
+                    if ideology := classification_pack.get(IDEOLOGY):
+                        bean[IDEOLOGY] = ideology
+                else:
+                    bean.pop(IDEOLOGY, None)
             if not usable_created(bean.get(CREATED)):
-                bean[CREATED] = bean.get(COLLECTED)
+                bean[CREATED] = None
         return [Bean(**bean) for bean in beans]
 
     async def hydrate_beans(self, db: Beansack, target_state: str):

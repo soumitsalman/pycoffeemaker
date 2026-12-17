@@ -564,7 +564,6 @@ class AsyncWebScraper:
             ARTICLE_LANGUAGE: result.get(LANGUAGE) or bean.get(ARTICLE_LANGUAGE),
             SITE_LANGUAGE: bean.get(SITE_LANGUAGE) or result.get(LANGUAGE),
             TAGS: merged_tags,
-            CREATED: min(result.get(CREATED) or bean.get(CREATED) or now(), bean.get(COLLECTED)),
             RESTRICTED_CONTENT: True,
             SITE_NAME: bean.get(SITE_NAME) or result.get(SITE_NAME),
             FAVICON: result.get(FAVICON) or bean.get(FAVICON),
@@ -572,7 +571,7 @@ class AsyncWebScraper:
             IMAGE_URL: result.get(IMAGE_URL) or bean.get(IMAGE_URL),
         })
 
-        created = result.get(CREATED) or bean.get(CREATED) or bean.get(COLLECTED)
+        created = result.get(CREATED) or bean.get(CREATED)
         bean[CREATED] = min(created, bean.get(COLLECTED)) if created and bean.get(COLLECTED) else created
 
         schema_types = tuple(result.get("schema_types") or ()) or context.schema_types

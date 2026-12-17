@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-MAX_CREATED_AGE_DAYS = 365 * 5
+MIN_CREATED = datetime(2000, 1, 1, tzinfo=timezone.utc)
 
 
 def now() -> datetime:
@@ -16,7 +16,7 @@ def usable_created(dt) -> bool:
     if not isinstance(dt, datetime):
         return False
     dt = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-    return dt >= ndays_ago(MAX_CREATED_AGE_DAYS)
+    return dt >= MIN_CREATED
 
 def ndays_ago_str(days: int) -> str:
     return ndays_ago(days).strftime("%Y-%m-%d")

@@ -53,13 +53,13 @@ HACKERNEWS_JOB_STORIES = "https://hacker-news.firebaseio.com/v0/jobstories.json"
 HACKERNEWS_STORIES_URLS = [HACKERNEWS_TOP_STORIES, HACKERNEWS_NEW_STORIES, HACKERNEWS_ASK_STORIES, HACKERNEWS_SHOW_STORIES, HACKERNEWS_JOB_STORIES]
 
 def from_timestamp(timestamp):
-    if not timestamp:
+    if timestamp is None:
         return now()
     try:
         dt = min(now(), datetime.fromtimestamp(timestamp, timezone.utc))
     except (OverflowError, OSError, ValueError):
         return now()
-    return dt if usable_created(dt) else now()
+    return dt if usable_created(dt) else None
 
 
 def created_from_parsed(published):

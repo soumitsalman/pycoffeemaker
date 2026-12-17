@@ -556,7 +556,7 @@ def cleanup_item(item: dict, *, preserve_kind_context: bool = False) -> dict:
 
     item[AUTHOR] = cleanup_author(item.get(AUTHOR))
     item[COLLECTED] = item.get(COLLECTED) or now()
-    item[CREATED] = ensure_utc(item.get(CREATED) if usable_created(item.get(CREATED)) else item[COLLECTED])
+    item[CREATED] = ensure_utc(item.get(CREATED) if usable_created(item.get(CREATED)) else None)
     item[TAGS] = item.get(TAGS)
     item[TITLE_LENGTH] = count_words(item.get(TITLE))
     item[SUMMARY_LENGTH] = count_words(item.get(SUMMARY))
