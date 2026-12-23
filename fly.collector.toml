@@ -20,7 +20,7 @@ primary_region = 'iad'
 
 [[vm]]
   size = 'performance-1x'
-  memory = '4096mb'
+  memory = '6144mb'
 
 [processes]
   app = "--collector 48"
