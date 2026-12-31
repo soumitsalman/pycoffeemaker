@@ -201,7 +201,8 @@ class CupboardPorter:
         for bean in beans:
             if not usable_created(bean.get(CREATED)):
                 bean[CREATED] = bean.get(COLLECTED)
-            if (kind := bean.get(KIND)) not in _KEEP_DIGEST_EVENT_TYPE:
+            kind = bean.get(KIND)
+            if kind in VALID_KINDS and kind not in _KEEP_DIGEST_EVENT_TYPE:
                 bean[DIGEST][EVENT_TYPE] = kind
             bean.pop("source", None) # temporary fix until the pipeline is dehydrated
             # CK-011/CK-016: preserve primary document kind as event_type on Cupboard events.
