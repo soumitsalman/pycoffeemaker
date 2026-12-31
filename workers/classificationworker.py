@@ -83,7 +83,7 @@ class ClassificationWorker:
         if site_name := bean.get(SITE_NAME): content += f"SITE NAME: {site_name}\n"
         if created := bean.get(CREATED): content += f"CREATED: {date_str(created)}\n"
         if title := bean.get(TITLE): content += f"TITLE: {title}\n"
-        if content := bean.get(CONTENT): content += f"CONTENT: {content}\n"
+        if body := bean.get(CONTENT): content += f"CONTENT: {body}\n"
         return content
 
     def embed_beans(self, beans: list[dict]):
